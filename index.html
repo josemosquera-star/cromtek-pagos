@@ -68,7 +68,7 @@
   #entrar h1 { margin: 0; font-size: 20px; }
   .oculto { display: none !important; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--suave); }
-  .kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
+  .kanban { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
   .col, .pcol { background: #eef1f5; border-radius: var(--radio); padding: 10px; min-height: 200px; }
   .col.sobre { outline: 2px dashed var(--acento); }
   .col h3, .pcol h3 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; color: var(--suave); }
@@ -164,7 +164,7 @@
 
     <section id="tab-historial" class="oculto">
       <h2>Historial</h2>
-      <p class="sub">Pagos cerrados: con su comprobante en Laudus y su fila de Monday con OK Laudus y archivada. También los recurrentes que se cerraron porque llegó su factura.</p>
+      <p class="sub">Pagos cerrados: con su comprobante escrito en Laudus (n.º Laudus a la derecha). También los recurrentes que se cerraron porque llegó su factura.</p>
       <div class="filtros">
         <label>Buscar <input id="h-buscar" placeholder="título, a quién, monto, n.º Laudus"></label>
         <button class="b" id="h-recargar">Actualizar</button>
@@ -177,11 +177,11 @@
 
     <section id="tab-tablero" class="oculto">
       <h2>Tablero de pagos</h2>
-      <p class="sub">Cada pago avanza solo cuando pasa cada cosa (propuesta armada, aprobada, pagada en el banco, registrada en Laudus). También se puede arrastrar a mano.</p>
+      <p class="sub">Cada pago avanza solo cuando pasa cada cosa (propuesta armada, aprobada, pagada en el banco). Cuando su comprobante queda escrito en Laudus, pasa a Historial. También se puede arrastrar a mano.</p>
       <div class="filtros">
         <label>Buscar <input id="t-buscar" placeholder="título, a quién, monto"></label>
         <label>Origen <select id="t-origen"><option value="">Todos</option><option value="factura">Facturas</option>
-          <option value="recurrente">Recurrentes</option><option value="monday">Desde Monday</option><option value="manual">Manuales</option></select></label>
+          <option value="recurrente">Recurrentes</option><option value="monday">Venían de Monday</option><option value="manual">Manuales</option></select></label>
         <label>Receta <select id="t-receta"><option value="">Todas</option></select></label>
         <button class="b" id="t-recargar">Actualizar</button>
       </div>
@@ -500,11 +500,11 @@ $("#props").addEventListener("click", async (ev) => {
 });
 
 // ---------- tablero ----------
-const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"], ["registrado", "Registrado (falta cerrar Monday)"]];
-let TARJETAS = [];
+const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"]];
+let TARJETAS = [], NOTAS_M = null;
 async function cargarTablero() {
   $("#kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { await rpc("pag_avanzar"); await rpc("pag_recurrentes_llegaron"); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); pintarTablero(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); NOTAS_M = NOTAS_M || await rpc("pag_monday_notas", { p_item: null }); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); pintarTablero(); }
   catch (e) { $("#kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarTablero() {
@@ -525,6 +525,7 @@ function pintarTablero() {
           <b>${t.moneda && t.moneda !== "CLP" && t.monto_divisa ? esc(t.moneda) + " " + Number(t.monto_divisa).toLocaleString("es-CL") : pesos(t.monto)}</b></div>
         ${t.laudus_numeros && t.laudus_numeros.length ? `<div class="t2">${t.laudus_numeros.map((n) => "n.º " + num(n)).join(" · ")}</div>` : ""}
         ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
+        ${(NOTAS_M || []).filter((m) => String(m.item_id) === String(t.monday_item)).map((m) => `<div class="t2" title="Comentario en Monday, ${fecha(m.creada_en.slice(0, 10))}">💬 ${esc(m.autor)}: ${esc(m.texto)}</div>`).join("")}
       </div>`).join("")}</div>`;
   }).join("");
   document.querySelectorAll(".tj").forEach((el) => el.addEventListener("dragstart", (ev) => ev.dataTransfer.setData("text/plain", el.dataset.id)));
@@ -556,7 +557,7 @@ function condicion(t) {
 }
 async function cargarPrioridad() {
   $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { await rpc("pag_avanzar"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function enDias(f, d) { const x = new Date(f + "T12:00:00"); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
@@ -624,7 +625,7 @@ function pintarHistorial() {
   const ver = HIST.filter((t) => !q || `${t.titulo} ${t.a_quien} ${t.monto} ${(t.laudus_numeros || []).join(" ")} ${t.nota || ""}`.toLowerCase().replace(/\./g, "").includes(q));
   $("#h-resumen").innerHTML = `<span>Cerradas: <b>${ver.length} · ${pesos(ver.reduce((a, t) => a + Number(t.monto || 0), 0))}</b></span>`;
   $("#h-filas").innerHTML = ver.map((t) => `<tr><td>${fecha((t.actualizada_en || "").slice(0, 10))}</td><td>${esc(t.titulo)}</td><td>${esc(t.a_quien || "")}</td>
-    <td class="num">${pesos(t.monto)}</td><td>${(t.laudus_numeros || []).map((n) => num(n)).join(" · ") || '<span class="chip falta">venía cerrada de Monday</span>'}</td><td>${esc(t.nota || "")}</td></tr>`).join("")
+    <td class="num">${pesos(t.monto)}</td><td>${(t.laudus_numeros || []).map((n) => num(n)).join(" · ") || '<span class="chip falta">cerrada antes de la app</span>'}</td><td>${esc(t.nota || "")}</td></tr>`).join("")
     || '<tr><td colspan="6" class="vacio">Nada todavía.</td></tr>';
 }
 $("#h-buscar").addEventListener("input", pintarHistorial);

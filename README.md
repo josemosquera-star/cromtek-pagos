@@ -14,7 +14,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 |---|---|---|
 | Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`); se aprueba, rechaza o desaprueba aquí; `pagos_comprobante.py --propuesta N --escribir` la pasa a Laudus |
 | Prioridad | `pagos.tarjetas` que faltan pagar + `pagos.proveedor_condiciones` (plazo y grupo de cada proveedor) | arrastrar cambia la prioridad (`pag_priorizar`, queda en `tarjeta_eventos`) |
-| Historial | `pagos.tarjetas` en columna `archivado` | se archiva cuando el pago tiene comprobante en Laudus y su fila de Monday quedó con OK Laudus y en Archivado |
+| Historial | `pagos.tarjetas` en columna `archivado` | `pag_cerrar_registradas()` (corre al abrir Tablero o Prioridad) pasa aquí todo lo escrito en Laudus, con su n.º |
 | Tablero | `pagos.tarjetas` | se mueve a mano o solo (`pag_avanzar`) cuando su propuesta queda escrita |
 | Cartola | vistas de banco del núcleo | automático |
 | Comex | foto de las cuentas 87 y 28 de Laudus + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | `python pagos_comex_foto.py` en la carpeta PAGOS (solo lee Laudus) |
@@ -35,3 +35,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
   Se pueden usar `pag_proponer`, `pag_retirar`, `pag_desaprobar`, `pag_tarjeta_guardar` y `pag_avanzar`; para mover tarjetas, `pag_avanzar()`.
 - En funciones PL/pgSQL usar `$fn$` como delimitador y `chr(36)` para el signo «$»: con `$$` y un `'$'` adentro, la migración falla con «syntax error at or near from».
 - Las glosas se arman con puntos de miles: `to_char(…,'FM9G999G999')` en la base da comas.
+
+## Monday de pagos (dado de baja el 19-12-2026)
+
+Ya no se usa. Lo que servía quedó aquí: las filas activas son tarjetas (columna `monday_item`), los comentarios de las filas están en `pagos.monday_notas` (`pag_monday_notas`) y se ven en cada tarjeta, y la exportación completa de 1.712 filas al 13-12 está en la carpeta PAGOS de Drive (`monday_pagos_legado_2026-12-13.json`, no en este repositorio).
