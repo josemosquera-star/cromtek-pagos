@@ -76,7 +76,7 @@
   .tj, .ptj { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; cursor: grab; box-shadow: var(--sombra); }
   .tj:active, .ptj:active { cursor: grabbing; }
   .tj .t1, .ptj .t1 { font-weight: 600; font-size: 13px; }
-  .tj .t2, .ptj .t2 { color: var(--suave); font-size: 12px; margin-top: 2px; }
+  td .t2, .tj .t2, .ptj .t2 { color: var(--suave); font-size: 12px; margin-top: 2px; }
   .tj .t3, .ptj .t3 { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
   .tj .vencida, .ptj .vencida { color: var(--rojo); font-weight: 600; }
   .tag { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--acento-suave); color: var(--acento); margin-right: 4px; }
@@ -195,7 +195,7 @@
       <div class="tarjetas" id="x-tarjetas"></div>
       <div class="filtros" style="margin-top:14px">
         <label>Buscar <input id="x-buscar" placeholder="proveedor, PO, DIN, monto"></label>
-        <label>Anticipos <select id="x-estado"><option value="">Todos</option><option value="sin_din">Sin DIN (en camino)</option>
+        <label>Anticipos <select id="x-estado"><option value="">Todos</option><option value="sin_din">Sin DIN en Embarques</option>
           <option value="aplicar">Llegó la DIN: aplicar</option><option value="din_no_en_laudus">DIN en Embarques, no en Laudus</option>
           <option value="din_pagada">DIN ya saldada: revisar</option></select></label>
         <button class="b" id="x-recargar">Actualizar</button>
@@ -342,7 +342,15 @@ async function cargarPendientes() {
         ${f.nota ? `<div class="nota">${esc(f.nota)}</div>` : ""}
       </div>`;
     $("#pend").innerHTML = `<div class="tarjetas">${filas.filter((f) => f.grupo === "hoy").map(tarjeta).join("")}</div>
-      <div class="seccion">De fondo</div><div class="tarjetas">${filas.filter((f) => f.grupo === "fondo").map(tarjeta).join("")}</div>`;
+      <div class="seccion">De fondo</div><div class="tarjetas">${filas.filter((f) => f.grupo === "fondo").map(tarjeta).join("")}</div>
+      <div class="seccion">Saldos a favor con proveedores nacionales (cuenta 28) · no son Comex</div><div class="tabla"><table>
+        <thead><tr><th>Doc</th><th>Proveedor</th><th>Desde</th><th class="num">Saldo $</th><th>Qué es y qué hacer</th></tr></thead>
+        <tbody id="pend-nac"><tr><td colspan="5" class="vacio">Cargando…</td></tr></tbody></table></div>`;
+    rpc("pag_comex").then((c) => {
+      const nac = ((c && c.anticipos) || []).filter((a) => a.estado === "nacional");
+      $("#pend-nac").innerHTML = nac.length ? nac.map((a) => `<tr><td class="mono">${esc(a.doc)}</td><td>${esc(a.prov || "")}</td><td>${fecha(a.desde)}</td>
+        <td class="num">${pesos(a.saldo)}</td><td>${esc(a.nota || "")}</td></tr>`).join("") : '<tr><td colspan="5" class="vacio">Nada.</td></tr>';
+    }).catch(() => { $("#pend-nac").innerHTML = ""; });
     document.querySelectorAll("#pend .tarjeta.link").forEach((t) => t.addEventListener("click", () => {
       const [tab, valor] = DESTINO[t.dataset.tipo];
       if (tab === "propuestas") $("#p-estado").value = valor;
@@ -398,7 +406,7 @@ $("#c-buscar").addEventListener("input", pintarCartola);
 
 // ---------- comex ----------
 let COMEX = null;
-const EST_ANT = { sin_din: ["Sin DIN: en camino", "falta"], aplicar: ["Llegó la DIN: aplicar el anticipo", ""],
+const EST_ANT = { sin_din: ["Sin DIN en Embarques", "falta"], aplicar: ["Llegó la DIN: aplicar el anticipo", ""],
   din_no_en_laudus: ["DIN en Embarques, falta en Laudus", "falta"], din_pagada: ["DIN ya saldada: revisar", "falta"] };
 function dias(d) { return d ? Math.round((Date.now() - new Date(d + "T12:00:00")) / 864e5) : ""; }
 function divisa(v, m) { return v == null || !m ? "" : `${m} ${Number(v).toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
@@ -420,24 +428,24 @@ function pintarComex() {
     ${raros.dins_saldo_deudor || raros.anticipos_saldo_acreedor ? `<span class="chip falta">Saldos al revés: ${num(raros.dins_saldo_deudor)} DIN y ${num(raros.anticipos_saldo_acreedor)} anticipos</span>` : ""}`;
   const q = $("#x-buscar").value.trim().toLowerCase().replace(/\./g, ""), est = $("#x-estado").value;
   const pasa = (o) => !q || JSON.stringify(o).toLowerCase().replace(/\./g, "").includes(q);
-  const dins = (c.dins || []).filter(pasa), ants = (c.anticipos || []).filter((a) => pasa(a) && (!est || a.estado === est));
+  const dins = (c.dins || []).filter(pasa), ants = (c.anticipos || []).filter((a) => a.estado !== "nacional" && pasa(a) && (!est || a.estado === est));
   const tot = (l) => l.reduce((s, x) => s + Number(x.saldo || 0), 0);
-  const todosA = c.anticipos || [], aplicar = todosA.filter((a) => a.estado === "aplicar");
+  const todosA = (c.anticipos || []).filter((a) => a.estado !== "nacional"), aplicar = todosA.filter((a) => a.estado === "aplicar");
   $("#x-tarjetas").innerHTML = [
     [c.dins.length, "DIN sin pagar", tot(c.dins)],
-    [todosA.filter((a) => a.estado === "sin_din").length, "Anticipos sin DIN (en camino)", tot(todosA.filter((a) => a.estado === "sin_din"))],
+    [todosA.filter((a) => a.estado === "sin_din").length, "Anticipos sin DIN en Embarques", tot(todosA.filter((a) => a.estado === "sin_din"))],
     [aplicar.length, "Anticipos con DIN que falta aplicar", tot(aplicar)],
     [todosA.filter((a) => a.estado === "din_no_en_laudus" || a.estado === "din_pagada").length, "Anticipos para revisar", tot(todosA.filter((a) => a.estado === "din_no_en_laudus" || a.estado === "din_pagada"))],
   ].map(([n, t, m]) => `<div class="tarjeta ${n ? "" : "cero"}"><div class="n">${num(n)}</div><div class="t">${t}</div><div class="m">${pesos(m)}</div></div>`).join("");
   $("#x-dins").innerHTML = dins.length ? dins.map((d) => `<tr>
       <td class="mono">${esc(d.doc)}</td><td>${esc(d.prov || "")}</td><td>${fecha(d.desde)}</td><td class="num">${dias(d.desde)}</td>
       <td>${esc(d.pos || "")}</td><td class="num">${pesos(d.saldo)}</td><td class="num">${divisa(d.saldo_div, d.moneda)}</td>
-      <td>${Number(d.anticipos_po) > 1 ? `<span class="chip">aplicar anticipos ${pesos(d.anticipos_po)}</span>` : '<span class="chip falta">pagar desde Ebury</span>'}</td></tr>`).join("")
+      <td>${Number(d.anticipos_po) > 1 ? `<span class="chip">aplicar anticipos ${pesos(d.anticipos_po)}</span>` : '<span class="chip falta">pagar desde Ebury</span>'}${d.nota ? `<div class="t2">${esc(d.nota)}</div>` : ""}</td></tr>`).join("")
     : '<tr><td colspan="8" class="vacio">No hay DIN sin pagar con ese filtro.</td></tr>';
   $("#x-ants").innerHTML = ants.length ? ants.map((a) => { const [t, k] = EST_ANT[a.estado] || [a.estado, ""]; return `<tr>
       <td class="mono">${esc(a.doc)}</td><td>${esc(a.prov || "")}</td><td>${fecha(a.desde)}</td><td class="num">${dias(a.desde)}</td>
       <td class="num">${pesos(a.saldo)}</td><td class="num">${divisa(a.saldo_div, a.moneda)}</td>
-      <td class="mono">${esc(a.din_norm || "")}</td><td><span class="chip ${k}">${t}</span></td></tr>`; }).join("")
+      <td class="mono">${esc(a.din_norm || "")}</td><td><span class="chip ${k}">${t}</span>${a.nota ? `<div class="t2">${esc(a.nota)}</div>` : ""}</td></tr>`; }).join("")
     : '<tr><td colspan="8" class="vacio">No hay anticipos con ese filtro.</td></tr>';
 }
 $("#x-recargar").addEventListener("click", cargarComex);
