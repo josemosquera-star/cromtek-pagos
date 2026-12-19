@@ -68,6 +68,23 @@
   #entrar h1 { margin: 0; font-size: 20px; }
   .oculto { display: none !important; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--suave); }
+  .kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
+  .col { background: #eef1f5; border-radius: var(--radio); padding: 10px; min-height: 200px; }
+  .col.sobre { outline: 2px dashed var(--acento); }
+  .col h3 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; color: var(--suave); }
+  .col h3 b { color: var(--tinta); }
+  .tj { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; cursor: grab; box-shadow: var(--sombra); }
+  .tj:active { cursor: grabbing; }
+  .tj .t1 { font-weight: 600; font-size: 13px; }
+  .tj .t2 { color: var(--suave); font-size: 12px; margin-top: 2px; }
+  .tj .t3 { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tj .vencida { color: var(--rojo); font-weight: 600; }
+  .tag { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--acento-suave); color: var(--acento); margin-right: 4px; }
+  .tag.P1 { background: var(--rojo-suave); color: var(--rojo); }
+  .seccion { margin: 22px 0 10px; font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: .4px; }
+  .tarjeta .nota { color: var(--suave); font-size: 12px; margin-top: 6px; }
+  .form-rec { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px; margin-bottom: 14px; }
+  .espera { background: var(--papel); border: 1px dashed var(--linea); border-radius: var(--radio); padding: 24px; color: var(--suave); }
 </style>
 </head>
 <body>
@@ -87,8 +104,11 @@
       <div class="marca">Pagos<small>Cromtek</small></div>
       <nav>
         <button data-tab="pendientes" class="activo">Pendientes</button>
-        <button data-tab="cartola">Cartola</button>
+        <button data-tab="tablero">Tablero</button>
         <button data-tab="propuestas">Propuestas</button>
+        <button data-tab="cartola">Cartola</button>
+        <button data-tab="comex">Comex</button>
+        <button data-tab="recurrentes">Recurrentes</button>
       </nav>
       <div class="quien"><span id="yo"></span><button class="b" id="salir">Salir</button></div>
     </div>
@@ -99,7 +119,7 @@
     <section id="tab-pendientes">
       <h2>Pendientes</h2>
       <p class="sub">Lo que falta por hacer, contado por tipo. Banco: últimos 45 días.</p>
-      <div class="tarjetas" id="pend"></div>
+      <div id="pend"></div>
     </section>
 
     <section id="tab-cartola" class="oculto">
@@ -120,6 +140,52 @@
       <div class="tabla"><table>
         <thead><tr><th>Fecha</th><th>Banco</th><th>Glosa</th><th>Contraparte</th><th class="num">Ingreso</th><th class="num">Egreso</th><th>Laudus</th></tr></thead>
         <tbody id="c-filas"></tbody>
+      </table></div>
+    </section>
+
+    <section id="tab-tablero" class="oculto">
+      <h2>Tablero de pagos</h2>
+      <p class="sub">Cada pago avanza solo cuando pasa cada cosa (propuesta armada, aprobada, pagada en el banco, registrada en Laudus). También se puede arrastrar a mano.</p>
+      <div class="filtros">
+        <label>Buscar <input id="t-buscar" placeholder="título, a quién, monto"></label>
+        <label>Origen <select id="t-origen"><option value="">Todos</option><option value="factura">Facturas</option>
+          <option value="recurrente">Recurrentes</option><option value="monday">Desde Monday</option><option value="manual">Manuales</option></select></label>
+        <button class="b" id="t-recargar">Actualizar</button>
+      </div>
+      <div class="kanban" id="kanban"></div>
+    </section>
+
+    <section id="tab-comex" class="oculto">
+      <h2>Comex</h2>
+      <p class="sub">Anticipos pagados a fábricas sin DIN, y DIN sin pagar.</p>
+      <div class="espera">Esta pestaña se llena con el espejo de Laudus del núcleo (cuentas 28 y 87, y el amarre DIN ↔ PO). Apenas exista, muestra las dos listas con proveedor, PO, DIN, moneda, monto en divisa y en pesos, fecha y días abierta.</div>
+    </section>
+
+    <section id="tab-recurrentes" class="oculto">
+      <h2>Pagos recurrentes</h2>
+      <p class="sub">Cada período crean su tarjeta en el tablero (hasta 35 días antes del vencimiento).</p>
+      <div class="filtros"><button class="b" id="r-nuevo">Agregar recurrente</button><button class="b" id="r-generar">Crear tarjetas de los próximos 35 días</button></div>
+      <form class="form-rec oculto" id="r-form">
+        <input type="hidden" name="id">
+        <label>Qué <input name="que" required></label>
+        <label>A quién <input name="a_quien" required></label>
+        <label>Monto <input name="monto" type="number" min="1" required></label>
+        <label>Moneda <select name="moneda"><option>CLP</option><option>US$</option><option>EURO</option><option>UF</option></select></label>
+        <label>Monto aproximado <select name="monto_aprox"><option value="false">No</option><option value="true">Sí</option></select></label>
+        <label>Cada <select name="periodicidad"><option>mensual</option><option>quincenal</option><option>semanal</option><option>trimestral</option><option>anual</option></select></label>
+        <label>Día (31 = fin de mes) <input name="dia" type="number" min="1" max="31"></label>
+        <label>Receta <input name="receta" required placeholder="cuota_credito, factura_servicio…"></label>
+        <label>Banco <input name="banco"></label>
+        <label>Desde (mes) <input name="primer_periodo" type="date" required></label>
+        <label>Hasta <input name="hasta" type="date"></label>
+        <label>Cuotas total <input name="cuotas_total" type="number" min="1"></label>
+        <label>Primera cuota n.º <input name="cuota_desde" type="number" min="1"></label>
+        <label>Nota <input name="nota"></label>
+        <label>&nbsp;<button class="b primario" type="submit">Guardar</button></label>
+      </form>
+      <div class="tabla"><table>
+        <thead><tr><th>Qué</th><th>A quién</th><th class="num">Monto</th><th>Cada</th><th>Día</th><th>Receta</th><th>Cuotas</th><th>Nota</th><th></th></tr></thead>
+        <tbody id="r-filas"></tbody>
       </table></div>
     </section>
 
@@ -197,30 +263,35 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "cartola", "propuestas"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "tablero", "propuestas", "cartola", "comex", "recurrentes"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "cartola" && !CARTOLA.length) cargarCartola();
   if (tab === "propuestas") cargarPropuestas();
+  if (tab === "tablero") cargarTablero();
+  if (tab === "recurrentes") cargarRecurrentes();
 }
 
 // ---------- pendientes ----------
-const DESTINO = { "Propuestas por aprobar": ["propuestas", "borrador"], "Aprobadas por escribir": ["propuestas", "aprobada"],
-  "Egresos del banco sin comprobante": ["cartola", "sin"], "Ingresos del banco sin comprobante": ["cartola", "sin"] };
+const DESTINO = { "Asientos esperando aprobación": ["propuestas", "borrador"], "Aprobados que falta pasar a Laudus": ["propuestas", "aprobada"],
+  "Egresos sin comprobante · nacionales": ["cartola", "egr-sin"], "Egresos sin comprobante · internacionales": ["cartola", "egr-sin"] };
 async function cargarPendientes() {
   $("#pend").innerHTML = '<div class="vacio">Cargando…</div>';
   try {
     const filas = await rpc("pag_pendientes");
-    $("#pend").innerHTML = filas.map((f) => `
+    const tarjeta = (f) => `
       <div class="tarjeta ${f.cantidad ? "" : "cero"} ${DESTINO[f.tipo] ? "link" : ""}" data-tipo="${esc(f.tipo)}">
-        <div class="n">${num(f.cantidad)}</div>
+        <div class="n">${f.cantidad == null ? "—" : num(f.cantidad)}</div>
         <div class="t">${esc(f.tipo)}</div>
         ${f.monto ? `<div class="m">${pesos(f.monto)}</div>` : ""}
-      </div>`).join("");
+        ${f.nota ? `<div class="nota">${esc(f.nota)}</div>` : ""}
+      </div>`;
+    $("#pend").innerHTML = `<div class="tarjetas">${filas.filter((f) => f.grupo === "hoy").map(tarjeta).join("")}</div>
+      <div class="seccion">De fondo</div><div class="tarjetas">${filas.filter((f) => f.grupo === "fondo").map(tarjeta).join("")}</div>`;
     document.querySelectorAll("#pend .tarjeta.link").forEach((t) => t.addEventListener("click", () => {
       const [tab, valor] = DESTINO[t.dataset.tipo];
       if (tab === "propuestas") $("#p-estado").value = valor;
-      if (tab === "cartola") { $("#c-ver").value = t.dataset.tipo.startsWith("Egresos") ? "egr-sin" : "ing-sin"; CARTOLA = []; }
+      if (tab === "cartola") { $("#c-ver").value = "egr-sin"; CARTOLA = []; }
       irA(tab);
     }));
   } catch (e) { $("#pend").innerHTML = ""; aviso(e.message, "error"); }
@@ -323,6 +394,87 @@ $("#props").addEventListener("click", async (ev) => {
     }
     cargarPropuestas();
   } catch (e) { aviso(e.message, "error"); b.disabled = false; }
+});
+
+// ---------- tablero ----------
+const COLUMNAS = [["llego", "Llegó la factura"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"], ["registrado", "Registrado en Laudus"]];
+let TARJETAS = [];
+async function cargarTablero() {
+  $("#kanban").innerHTML = '<div class="vacio">Cargando…</div>';
+  try { await rpc("pag_avanzar"); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); pintarTablero(); }
+  catch (e) { $("#kanban").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarTablero() {
+  const q = $("#t-buscar").value.trim().toLowerCase(), org = $("#t-origen").value, hoy = hoyISO();
+  const ver = TARJETAS.filter((t) => (!org || t.origen === org) &&
+    (!q || `${t.titulo} ${t.a_quien} ${t.monto} ${t.po || ""} ${t.documento_numero || ""}`.toLowerCase().includes(q.replace(/\./g, ""))));
+  $("#kanban").innerHTML = COLUMNAS.map(([c, nombre]) => {
+    const ts = ver.filter((t) => t.columna === c), tot = ts.reduce((a, t) => a + Number(t.monto || 0), 0);
+    return `<div class="col" data-col="${c}"><h3><span>${nombre}</span><b>${ts.length} · ${pesos(tot)}</b></h3>
+      ${ts.map((t) => `<div class="tj" draggable="true" data-id="${t.id}">
+        <div class="t1">${t.prioridad ? `<span class="tag ${esc(t.prioridad)}">${esc(t.prioridad)}</span>` : ""}${esc(t.titulo)}</div>
+        <div class="t2">${esc(t.a_quien || "")}${t.receta ? " · " + esc(t.receta) : ""}${t.po ? " · PO " + esc(t.po) : ""}</div>
+        <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "registrado" ? "vencida" : ""}">${t.vence ? "vence " + fecha(t.vence) : ""}</span>
+          <b>${t.moneda && t.moneda !== "CLP" && t.monto_divisa ? esc(t.moneda) + " " + Number(t.monto_divisa).toLocaleString("es-CL") : pesos(t.monto)}</b></div>
+        ${t.laudus_numeros && t.laudus_numeros.length ? `<div class="t2">${t.laudus_numeros.map((n) => "n.º " + num(n)).join(" · ")}</div>` : ""}
+        ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
+      </div>`).join("")}</div>`;
+  }).join("");
+  document.querySelectorAll(".tj").forEach((el) => el.addEventListener("dragstart", (ev) => ev.dataTransfer.setData("text/plain", el.dataset.id)));
+  document.querySelectorAll(".col").forEach((col) => {
+    col.addEventListener("dragover", (ev) => { ev.preventDefault(); col.classList.add("sobre"); });
+    col.addEventListener("dragleave", () => col.classList.remove("sobre"));
+    col.addEventListener("drop", async (ev) => {
+      ev.preventDefault(); col.classList.remove("sobre");
+      const id = Number(ev.dataTransfer.getData("text/plain")), destino = col.dataset.col;
+      const t = TARJETAS.find((x) => x.id === id); if (!t || t.columna === destino) return;
+      try { await rpc("pag_mover_tarjeta", { p_id: id, p_columna: destino, p_nota: null }); t.columna = destino; pintarTablero(); }
+      catch (e) { aviso(e.message, "error"); }
+    });
+  });
+}
+$("#t-buscar").addEventListener("input", pintarTablero);
+$("#t-origen").addEventListener("change", pintarTablero);
+$("#t-recargar").addEventListener("click", cargarTablero);
+
+// ---------- recurrentes ----------
+let RECS = [];
+async function cargarRecurrentes() {
+  $("#r-filas").innerHTML = '<tr><td colspan="9" class="vacio">Cargando…</td></tr>';
+  const puede = YO && YO.rol === "aprobador";
+  $("#r-nuevo").classList.toggle("oculto", !puede);
+  try {
+    RECS = await rpc("pag_recurrentes");
+    $("#r-filas").innerHTML = RECS.map((r) => `<tr style="${r.activo ? "" : "opacity:.5"}">
+      <td>${esc(r.que)}</td><td>${esc(r.a_quien)}</td>
+      <td class="num">${r.moneda !== "CLP" ? esc(r.moneda) + " " + num(r.monto) : pesos(r.monto)}${r.monto_aprox ? " ~" : ""}</td>
+      <td>${esc(r.periodicidad)}</td><td>${r.dia === 31 ? "fin de mes" : esc(r.dia || "")}</td><td>${esc(r.receta)}</td>
+      <td>${r.cuotas_total ? `desde ${r.cuota_desde} de ${r.cuotas_total}` : ""}</td><td>${esc(r.nota || "")}</td>
+      <td>${puede ? `<button class="b" data-editar="${r.id}">Editar</button> <button class="b" data-activo="${r.id}">${r.activo ? "Pausar" : "Activar"}</button>` : ""}</td></tr>`).join("")
+      || '<tr><td colspan="9" class="vacio">Sin recurrentes.</td></tr>';
+  } catch (e) { $("#r-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+$("#r-nuevo").addEventListener("click", () => { $("#r-form").reset(); $("#r-form").elements["id"].value = ""; $("#r-form").classList.toggle("oculto"); });
+$("#r-filas").addEventListener("click", async (ev) => {
+  const ed = ev.target.closest("[data-editar]"), ac = ev.target.closest("[data-activo]");
+  if (ed) {
+    const r = RECS.find((x) => x.id === Number(ed.dataset.editar)), f = $("#r-form");
+    Object.keys(r).forEach((k) => { if (f.elements[k]) f.elements[k].value = r[k] == null ? "" : String(r[k]); });
+    f.classList.remove("oculto"); f.scrollIntoView({ behavior: "smooth" });
+  }
+  if (ac) {
+    const r = RECS.find((x) => x.id === Number(ac.dataset.activo));
+    try { await rpc("pag_recurrente_guardar", { p: { id: r.id, activo: !r.activo } }); cargarRecurrentes(); } catch (e) { aviso(e.message, "error"); }
+  }
+});
+$("#r-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const p = {}; new FormData(ev.target).forEach((v, k) => { if (v !== "") p[k] = v; });
+  try { await rpc("pag_recurrente_guardar", { p }); ev.target.classList.add("oculto"); aviso("Recurrente guardado.", "ok"); cargarRecurrentes(); }
+  catch (e) { aviso(e.message, "error"); }
+});
+$("#r-generar").addEventListener("click", async () => {
+  try { const n = await rpc("pag_recurrentes_generar", {}); aviso(`Tarjetas nuevas en el tablero: ${n}.`, "ok"); } catch (e) { aviso(e.message, "error"); }
 });
 
 iniciar();
