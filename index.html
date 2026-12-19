@@ -485,11 +485,11 @@ $("#props").addEventListener("click", async (ev) => {
 });
 
 // ---------- tablero ----------
-const COLUMNAS = [["llego", "Llegó la factura"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"], ["registrado", "Registrado en Laudus"]];
+const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"], ["registrado", "Registrado en Laudus"]];
 let TARJETAS = [];
 async function cargarTablero() {
   $("#kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { await rpc("pag_avanzar"); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); pintarTablero(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_recurrentes_llegaron"); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); pintarTablero(); }
   catch (e) { $("#kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarTablero() {
@@ -541,7 +541,7 @@ function condicion(t) {
 }
 async function cargarPrioridad() {
   $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { await rpc("pag_avanzar"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function enDias(f, d) { const x = new Date(f + "T12:00:00"); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
