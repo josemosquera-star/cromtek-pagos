@@ -69,18 +69,23 @@
   .oculto { display: none !important; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--suave); }
   .kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
-  .col { background: #eef1f5; border-radius: var(--radio); padding: 10px; min-height: 200px; }
+  .col, .pcol { background: #eef1f5; border-radius: var(--radio); padding: 10px; min-height: 200px; }
   .col.sobre { outline: 2px dashed var(--acento); }
-  .col h3 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; color: var(--suave); }
-  .col h3 b { color: var(--tinta); }
-  .tj { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; cursor: grab; box-shadow: var(--sombra); }
-  .tj:active { cursor: grabbing; }
-  .tj .t1 { font-weight: 600; font-size: 13px; }
-  .tj .t2 { color: var(--suave); font-size: 12px; margin-top: 2px; }
-  .tj .t3 { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
-  .tj .vencida { color: var(--rojo); font-weight: 600; }
+  .col h3, .pcol h3 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; color: var(--suave); }
+  .col h3 b, .pcol h3 b { color: var(--tinta); }
+  .tj, .ptj { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; cursor: grab; box-shadow: var(--sombra); }
+  .tj:active, .ptj:active { cursor: grabbing; }
+  .tj .t1, .ptj .t1 { font-weight: 600; font-size: 13px; }
+  .tj .t2, .ptj .t2 { color: var(--suave); font-size: 12px; margin-top: 2px; }
+  .tj .t3, .ptj .t3 { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tj .vencida, .ptj .vencida { color: var(--rojo); font-weight: 600; }
   .tag { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--acento-suave); color: var(--acento); margin-right: 4px; }
   .tag.P1 { background: var(--rojo-suave); color: var(--rojo); }
+  .kanban.prio { grid-template-columns: repeat(6, minmax(210px, 1fr)); }
+  .pcol.sobre, .col.sobre { outline: 2px dashed var(--acento); }
+  .pcol.p1 { background: #fbecec; } .pcol.p2 { background: #fff4dc; }
+  .etapa { font-size: 11px; color: var(--suave); border: 1px solid var(--linea); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+  .mas { color: var(--acento); cursor: pointer; font-size: 12px; margin-top: 4px; }
   .seccion { margin: 22px 0 10px; font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: .4px; }
   .tarjeta .nota { color: var(--suave); font-size: 12px; margin-top: 6px; }
   .form-rec { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px; margin-bottom: 14px; }
@@ -104,6 +109,7 @@
       <div class="marca">Pagos<small>Cromtek</small></div>
       <nav>
         <button data-tab="pendientes" class="activo">Pendientes</button>
+        <button data-tab="prioridad">Prioridad</button>
         <button data-tab="tablero">Tablero</button>
         <button data-tab="propuestas">Propuestas</button>
         <button data-tab="cartola">Cartola</button>
@@ -141,6 +147,18 @@
         <thead><tr><th>Fecha</th><th>Banco</th><th>Glosa</th><th>Contraparte</th><th class="num">Ingreso</th><th class="num">Egreso</th><th>Laudus</th></tr></thead>
         <tbody id="c-filas"></tbody>
       </table></div>
+    </section>
+
+    <section id="tab-prioridad" class="oculto">
+      <h2>Prioridad de pagos</h2>
+      <p class="sub">Lo que falta pagar, ordenado como el tablero de pagos de Monday. Arrastra una tarjeta a otra columna para cambiarle la prioridad; en cada columna van primero las que vencen antes.</p>
+      <div class="resumen" id="p-resumen"></div>
+      <div class="filtros">
+        <label>Buscar <input id="p-buscar" placeholder="título, a quién, monto, PO"></label>
+        <label>Recurrentes <select id="p-rec"><option value="35">Próximos 35 días</option><option value="90">Próximos 90 días</option><option value="todas">Todas</option></select></label>
+        <button class="b" id="p-recargar">Actualizar</button>
+      </div>
+      <div class="kanban prio" id="p-kanban"></div>
     </section>
 
     <section id="tab-tablero" class="oculto">
@@ -283,12 +301,13 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "tablero", "propuestas", "cartola", "comex", "recurrentes"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "prioridad", "tablero", "propuestas", "cartola", "comex", "recurrentes"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "cartola" && !CARTOLA.length) cargarCartola();
   if (tab === "propuestas") cargarPropuestas();
   if (tab === "tablero") cargarTablero();
+  if (tab === "prioridad") cargarPrioridad();
   if (tab === "recurrentes") cargarRecurrentes();
   if (tab === "comex") cargarComex();
 }
@@ -510,6 +529,72 @@ $("#t-buscar").addEventListener("input", pintarTablero);
 $("#t-origen").addEventListener("change", pintarTablero);
 $("#t-receta").addEventListener("change", pintarTablero);
 $("#t-recargar").addEventListener("click", cargarTablero);
+
+// ---------- prioridad ----------
+const PCOLS = [["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"], ["P3", "P3 · Dentro del plazo", ""],
+  ["apartado", "PO · Dejar apartado", ""], ["autorizacion", "En autorización", ""], ["", "Recurrentes", ""]];
+const ETAPA = { llego: "llegó", receta: "receta lista", aprobado: "aprobado" };
+let PTARJ = [], PCOND = [];
+function condicion(t) {
+  const r = (t.proveedor_rut || "").toUpperCase().replace(/\./g, ""), n = (t.a_quien || "").trim().toLowerCase();
+  return PCOND.find((c) => r && c.rut === r) || PCOND.find((c) => n && c.nombre.trim().toLowerCase() === n);
+}
+async function cargarPrioridad() {
+  $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
+  try { await rpc("pag_avanzar"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
+  catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
+}
+function enDias(f, d) { const x = new Date(f + "T12:00:00"); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
+function pintarPrioridad() {
+  const q = $("#p-buscar").value.trim().toLowerCase().replace(/\./g, ""), hoy = hoyISO(), rec = $("#p-rec").value;
+  const limite = rec === "todas" ? "9999-12-31" : enDias(hoy, Number(rec));
+  const suma = (ts) => ts.reduce((a, t) => a + Number(t.monto || 0), 0);
+  const todas = PTARJ.filter((t) => !q || `${t.titulo} ${t.a_quien} ${t.monto} ${t.po || ""} ${t.documento_numero || ""}`.toLowerCase().includes(q));
+  const ord = (a, b) => (a.vence || "9999") < (b.vence || "9999") ? -1 : (a.vence || "9999") > (b.vence || "9999") ? 1 : Number(b.monto) - Number(a.monto);
+  const ya = todas.filter((t) => t.prioridad === "P1" || t.prioridad === "P2");
+  const venc = todas.filter((t) => t.vence && t.vence < hoy && t.prioridad !== "autorizacion");
+  const recs = todas.filter((t) => !t.prioridad), recProx = recs.filter((t) => !t.vence || t.vence <= enDias(hoy, 35));
+  $("#p-resumen").innerHTML = `<span>Para pagar ya (P1 + P2): <b>${ya.length} · ${pesos(suma(ya))}</b></span>
+    <span>Vencidas: <b>${venc.length} · ${pesos(suma(venc))}</b></span>
+    <span>Recurrentes próximos 35 días: <b>${recProx.length} · ${pesos(suma(recProx))}</b></span>
+    <span>Todo lo pendiente: <b>${todas.length} · ${pesos(suma(todas))}</b></span>`;
+  $("#p-kanban").innerHTML = PCOLS.map(([p, nombre, cls]) => {
+    let ts = todas.filter((t) => (t.prioridad || "") === p).sort(ord), fuera = [];
+    if (!p) { fuera = ts.filter((t) => t.vence && t.vence > limite); ts = ts.filter((t) => !t.vence || t.vence <= limite); }
+    return `<div class="pcol ${cls}" data-p="${p}"><h3><span>${nombre}</span><b>${ts.length} · ${pesos(suma(ts))}</b></h3>
+      ${ts.map((t) => `<div class="ptj" draggable="true" data-id="${t.id}">
+        <div class="t1">${esc(t.titulo)}<span class="etapa">${ETAPA[t.columna] || ""}</span></div>
+        <div class="t2">${esc(t.a_quien || "")}${t.po ? " · PO " + esc(t.po) : ""}${t.banco ? " · " + esc(t.banco) : ""}</div>
+        ${condTag(t)}
+        <div class="t3"><span class="${t.vence && t.vence < hoy ? "vencida" : ""}">${t.vence ? "vence " + fecha(t.vence) : "sin fecha"}</span>
+          <b>${t.moneda && t.moneda !== "CLP" && t.monto_divisa ? esc(t.moneda) + " " + Number(t.monto_divisa).toLocaleString("es-CL") : pesos(t.monto)}</b></div>
+        ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
+      </div>`).join("")}
+      ${fuera.length ? `<div class="t2">Más adelante: ${fuera.length} · ${pesos(suma(fuera))}</div>` : ""}</div>`;
+  }).join("");
+  document.querySelectorAll(".ptj").forEach((el) => el.addEventListener("dragstart", (ev) => ev.dataTransfer.setData("text/plain", el.dataset.id)));
+  document.querySelectorAll(".pcol").forEach((col) => {
+    col.addEventListener("dragover", (ev) => { ev.preventDefault(); col.classList.add("sobre"); });
+    col.addEventListener("dragleave", () => col.classList.remove("sobre"));
+    col.addEventListener("drop", async (ev) => {
+      ev.preventDefault(); col.classList.remove("sobre");
+      const id = Number(ev.dataTransfer.getData("text/plain")), p = col.dataset.p || null;
+      const t = PTARJ.find((x) => x.id === id); if (!t || (t.prioridad || null) === p) return;
+      try { await rpc("pag_priorizar", { p_id: id, p_prioridad: p }); t.prioridad = p; pintarPrioridad(); }
+      catch (e) { aviso(e.message, "error"); }
+    });
+  });
+}
+function condTag(t) {
+  const c = condicion(t); if (!c) return "";
+  const plazo = c.plazo_dias == null ? "paga al contado" : c.plazo_dias === 30 ? "" : `paga a ${c.plazo_dias} días`;
+  const subir = c.grupo === "P1" && t.prioridad !== "P1" ? "proveedor P1" : "";
+  const txt = [subir, plazo].filter(Boolean).join(" · ");
+  return txt ? `<div class="t2"><span class="tag P1" title="Según Proveedores nacionales normales">${esc(txt)}</span></div>` : "";
+}
+$("#p-buscar").addEventListener("input", pintarPrioridad);
+$("#p-rec").addEventListener("change", pintarPrioridad);
+$("#p-recargar").addEventListener("click", cargarPrioridad);
 
 // ---------- recurrentes ----------
 let RECS = [];
