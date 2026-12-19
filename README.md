@@ -13,6 +13,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 | Pestaña | Datos | Cómo se refresca |
 |---|---|---|
 | Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`); se aprueba, rechaza o desaprueba aquí; `pagos_comprobante.py --propuesta N --escribir` la pasa a Laudus |
+| Prioridad | `pagos.tarjetas` que faltan pagar + `pagos.proveedor_condiciones` (plazo y grupo de cada proveedor) | arrastrar cambia la prioridad (`pag_priorizar`, queda en `tarjeta_eventos`) |
 | Tablero | `pagos.tarjetas` | se mueve a mano o solo (`pag_avanzar`) cuando su propuesta queda escrita |
 | Cartola | vistas de banco del núcleo | automático |
 | Comex | foto de las cuentas 87 y 28 de Laudus + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | `python pagos_comex_foto.py` en la carpeta PAGOS (solo lee Laudus) |
@@ -23,6 +24,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 - Propuestas: `pag_proponer`, `pag_aprobar(id, huella)`, `pag_rechazar(id, motivo)`, `pag_retirar(id, motivo)` (solo en borrador),
   `pag_desaprobar(id, motivo)` (solo aprobador, y solo si el script todavía no la tomó), `pag_por_escribir`, `pag_tomar`, `pag_escrito`.
 - Comex: `pag_comex()` (lo que muestra la pestaña) y `pag_comex_cargar(p)` (lo llama `pagos_comex_foto.py`; reemplaza la foto anterior).
+- Prioridad: `pag_priorizar(id, prioridad)` (P1, P2, P3, apartado, autorizacion o nada = recurrente) y `pag_condiciones()`.
 - Tablero: `pag_tablero`, `pag_mover_tarjeta`, `pag_tarjeta_guardar`, `pag_avanzar`.
 
 ## Para quien mantiene la base
