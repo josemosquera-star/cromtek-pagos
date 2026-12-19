@@ -150,6 +150,7 @@
         <label>Buscar <input id="t-buscar" placeholder="título, a quién, monto"></label>
         <label>Origen <select id="t-origen"><option value="">Todos</option><option value="factura">Facturas</option>
           <option value="recurrente">Recurrentes</option><option value="monday">Desde Monday</option><option value="manual">Manuales</option></select></label>
+        <label>Receta <select id="t-receta"><option value="">Todas</option></select></label>
         <button class="b" id="t-recargar">Actualizar</button>
       </div>
       <div class="kanban" id="kanban"></div>
@@ -216,7 +217,7 @@ const num = (n) => Number(n || 0).toLocaleString("es-CL");
 const fecha = (f) => (f ? f.slice(8, 10) + "-" + f.slice(5, 7) + "-" + f.slice(0, 4) : "");
 const hoyISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const restarDias = (iso, d) => { const x = new Date(iso + "T12:00:00"); x.setDate(x.getDate() - d); return x.toISOString().slice(0, 10); };
-let YO = null, CARTOLA = [];
+let YO = null, CARTOLA = [], RECETA = {};
 
 function aviso(texto, tipo = "info") {
   const a = $("#aviso");
@@ -247,6 +248,7 @@ async function iniciar() {
   $("#entrar").classList.add("oculto"); $("#app").classList.remove("oculto");
   $("#yo").textContent = `${YO.nombre} · ${YO.rol}`;
   $("#c-hasta").value = hoyISO(); $("#c-desde").value = restarDias(hoyISO(), 14);
+  try { (await rpc("pag_recetas")).forEach((r) => { RECETA[r.codigo] = r; }); } catch (e) { /* sin recetas: se muestra el código */ }
   cargarPendientes();
 }
 $("#entrar").addEventListener("submit", async (ev) => {
@@ -405,15 +407,19 @@ async function cargarTablero() {
   catch (e) { $("#kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarTablero() {
-  const q = $("#t-buscar").value.trim().toLowerCase(), org = $("#t-origen").value, hoy = hoyISO();
-  const ver = TARJETAS.filter((t) => (!org || t.origen === org) &&
+  const q = $("#t-buscar").value.trim().toLowerCase(), org = $("#t-origen").value, rec = $("#t-receta").value, hoy = hoyISO();
+  const sr = $("#t-receta");
+  if (sr.options.length <= 1) sr.innerHTML += [...new Set(TARJETAS.map((t) => t.receta).filter(Boolean))].sort()
+      .map((c) => `<option value="${esc(c)}">${esc(RECETA[c] ? RECETA[c].nombre : c)}</option>`).join("");
+  const ver = TARJETAS.filter((t) => (!org || t.origen === org) && (!rec || t.receta === rec) &&
     (!q || `${t.titulo} ${t.a_quien} ${t.monto} ${t.po || ""} ${t.documento_numero || ""}`.toLowerCase().includes(q.replace(/\./g, ""))));
   $("#kanban").innerHTML = COLUMNAS.map(([c, nombre]) => {
     const ts = ver.filter((t) => t.columna === c), tot = ts.reduce((a, t) => a + Number(t.monto || 0), 0);
     return `<div class="col" data-col="${c}"><h3><span>${nombre}</span><b>${ts.length} · ${pesos(tot)}</b></h3>
       ${ts.map((t) => `<div class="tj" draggable="true" data-id="${t.id}">
         <div class="t1">${t.prioridad ? `<span class="tag ${esc(t.prioridad)}">${esc(t.prioridad)}</span>` : ""}${esc(t.titulo)}</div>
-        <div class="t2">${esc(t.a_quien || "")}${t.receta ? " · " + esc(t.receta) : ""}${t.po ? " · PO " + esc(t.po) : ""}</div>
+        <div class="t2">${esc(t.a_quien || "")}${t.po ? " · PO " + esc(t.po) : ""}</div>
+        ${t.receta ? `<div class="t2"><span class="tag ${RECETA[t.receta] && RECETA[t.receta].estado !== "aprobada" ? "P1" : ""}" title="${esc(RECETA[t.receta] ? RECETA[t.receta].asiento : "")}">${esc(RECETA[t.receta] ? RECETA[t.receta].nombre : t.receta)}</span></div>` : ""}
         <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "registrado" ? "vencida" : ""}">${t.vence ? "vence " + fecha(t.vence) : ""}</span>
           <b>${t.moneda && t.moneda !== "CLP" && t.monto_divisa ? esc(t.moneda) + " " + Number(t.monto_divisa).toLocaleString("es-CL") : pesos(t.monto)}</b></div>
         ${t.laudus_numeros && t.laudus_numeros.length ? `<div class="t2">${t.laudus_numeros.map((n) => "n.º " + num(n)).join(" · ")}</div>` : ""}
@@ -435,6 +441,7 @@ function pintarTablero() {
 }
 $("#t-buscar").addEventListener("input", pintarTablero);
 $("#t-origen").addEventListener("change", pintarTablero);
+$("#t-receta").addEventListener("change", pintarTablero);
 $("#t-recargar").addEventListener("click", cargarTablero);
 
 // ---------- recurrentes ----------
@@ -448,7 +455,7 @@ async function cargarRecurrentes() {
     $("#r-filas").innerHTML = RECS.map((r) => `<tr style="${r.activo ? "" : "opacity:.5"}">
       <td>${esc(r.que)}</td><td>${esc(r.a_quien)}</td>
       <td class="num">${r.moneda !== "CLP" ? esc(r.moneda) + " " + num(r.monto) : pesos(r.monto)}${r.monto_aprox ? " ~" : ""}</td>
-      <td>${esc(r.periodicidad)}</td><td>${r.dia === 31 ? "fin de mes" : esc(r.dia || "")}</td><td>${esc(r.receta)}</td>
+      <td>${esc(r.periodicidad)}</td><td>${r.dia === 31 ? "fin de mes" : esc(r.dia || "")}</td><td>${esc(RECETA[r.receta] ? RECETA[r.receta].nombre : r.receta)}</td>
       <td>${r.cuotas_total ? `desde ${r.cuota_desde} de ${r.cuotas_total}` : ""}</td><td>${esc(r.nota || "")}</td>
       <td>${puede ? `<button class="b" data-editar="${r.id}">Editar</button> <button class="b" data-activo="${r.id}">${r.activo ? "Pausar" : "Activar"}</button>` : ""}</td></tr>`).join("")
       || '<tr><td colspan="9" class="vacio">Sin recurrentes.</td></tr>';
