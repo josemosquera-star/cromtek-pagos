@@ -115,6 +115,7 @@
         <button data-tab="cartola">Cartola</button>
         <button data-tab="comex">Comex</button>
         <button data-tab="recurrentes">Recurrentes</button>
+        <button data-tab="historial">Historial</button>
       </nav>
       <div class="quien"><span id="yo"></span><button class="b" id="salir">Salir</button></div>
     </div>
@@ -159,6 +160,19 @@
         <button class="b" id="p-recargar">Actualizar</button>
       </div>
       <div class="kanban prio" id="p-kanban"></div>
+    </section>
+
+    <section id="tab-historial" class="oculto">
+      <h2>Historial</h2>
+      <p class="sub">Pagos cerrados: con su comprobante en Laudus y su fila de Monday con OK Laudus y archivada. También los recurrentes que se cerraron porque llegó su factura.</p>
+      <div class="filtros">
+        <label>Buscar <input id="h-buscar" placeholder="título, a quién, monto, n.º Laudus"></label>
+        <button class="b" id="h-recargar">Actualizar</button>
+      </div>
+      <div class="resumen" id="h-resumen"></div>
+      <div class="tabla"><table>
+        <thead><tr><th>Cerrada</th><th>Pago</th><th>A quién</th><th class="num">Monto</th><th>n.º Laudus</th><th>Nota</th></tr></thead>
+        <tbody id="h-filas"></tbody></table></div>
     </section>
 
     <section id="tab-tablero" class="oculto">
@@ -301,13 +315,14 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "prioridad", "tablero", "propuestas", "cartola", "comex", "recurrentes"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "prioridad", "tablero", "propuestas", "cartola", "comex", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "cartola" && !CARTOLA.length) cargarCartola();
   if (tab === "propuestas") cargarPropuestas();
   if (tab === "tablero") cargarTablero();
   if (tab === "prioridad") cargarPrioridad();
+  if (tab === "historial") cargarHistorial();
   if (tab === "recurrentes") cargarRecurrentes();
   if (tab === "comex") cargarComex();
 }
@@ -485,7 +500,7 @@ $("#props").addEventListener("click", async (ev) => {
 });
 
 // ---------- tablero ----------
-const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"], ["registrado", "Registrado en Laudus"]];
+const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"], ["registrado", "Registrado (falta cerrar Monday)"]];
 let TARJETAS = [];
 async function cargarTablero() {
   $("#kanban").innerHTML = '<div class="vacio">Cargando…</div>';
@@ -595,6 +610,25 @@ function condTag(t) {
 $("#p-buscar").addEventListener("input", pintarPrioridad);
 $("#p-rec").addEventListener("change", pintarPrioridad);
 $("#p-recargar").addEventListener("click", cargarPrioridad);
+
+// ---------- historial ----------
+let HIST = [];
+async function cargarHistorial() {
+  $("#h-filas").innerHTML = '<tr><td colspan="6" class="vacio">Cargando…</td></tr>';
+  try { HIST = (await rpc("pag_tablero", { p_archivo: true })).filter((t) => t.columna === "archivado")
+          .sort((a, b) => (b.actualizada_en || "").localeCompare(a.actualizada_en || "")); pintarHistorial(); }
+  catch (e) { $("#h-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarHistorial() {
+  const q = $("#h-buscar").value.trim().toLowerCase().replace(/\./g, "");
+  const ver = HIST.filter((t) => !q || `${t.titulo} ${t.a_quien} ${t.monto} ${(t.laudus_numeros || []).join(" ")} ${t.nota || ""}`.toLowerCase().replace(/\./g, "").includes(q));
+  $("#h-resumen").innerHTML = `<span>Cerradas: <b>${ver.length} · ${pesos(ver.reduce((a, t) => a + Number(t.monto || 0), 0))}</b></span>`;
+  $("#h-filas").innerHTML = ver.map((t) => `<tr><td>${fecha((t.actualizada_en || "").slice(0, 10))}</td><td>${esc(t.titulo)}</td><td>${esc(t.a_quien || "")}</td>
+    <td class="num">${pesos(t.monto)}</td><td>${(t.laudus_numeros || []).map((n) => num(n)).join(" · ") || '<span class="chip falta">venía cerrada de Monday</span>'}</td><td>${esc(t.nota || "")}</td></tr>`).join("")
+    || '<tr><td colspan="6" class="vacio">Nada todavía.</td></tr>';
+}
+$("#h-buscar").addEventListener("input", pintarHistorial);
+$("#h-recargar").addEventListener("click", cargarHistorial);
 
 // ---------- recurrentes ----------
 let RECS = [];
