@@ -158,8 +158,26 @@
 
     <section id="tab-comex" class="oculto">
       <h2>Comex</h2>
-      <p class="sub">Anticipos pagados a fábricas sin DIN, y DIN sin pagar.</p>
-      <div class="espera">Esta pestaña se llena con el espejo de Laudus del núcleo (cuentas 28 y 87, y el amarre DIN ↔ PO). Apenas exista, muestra las dos listas con proveedor, PO, DIN, moneda, monto en divisa y en pesos, fecha y días abierta.</div>
+      <p class="sub">DIN que todavía se le deben a la fábrica (cuenta 87) y anticipos pagados que todavía no tienen su DIN (cuenta 28).</p>
+      <div class="resumen" id="x-foto"></div>
+      <div class="tarjetas" id="x-tarjetas"></div>
+      <div class="filtros" style="margin-top:14px">
+        <label>Buscar <input id="x-buscar" placeholder="proveedor, PO, DIN, monto"></label>
+        <label>Anticipos <select id="x-estado"><option value="">Todos</option><option value="sin_din">Sin DIN (en camino)</option>
+          <option value="aplicar">Llegó la DIN: aplicar</option><option value="din_no_en_laudus">DIN en Embarques, no en Laudus</option>
+          <option value="din_pagada">DIN ya saldada: revisar</option></select></label>
+        <button class="b" id="x-recargar">Actualizar</button>
+      </div>
+      <div class="seccion">DIN sin pagar · cuenta 87</div>
+      <div class="tabla"><table>
+        <thead><tr><th>DIN</th><th>Proveedor</th><th>Desde</th><th class="num">Días</th><th>PO (Embarques)</th>
+          <th class="num">Saldo $</th><th class="num">Saldo divisa</th><th>Qué hacer</th></tr></thead>
+        <tbody id="x-dins"></tbody></table></div>
+      <div class="seccion">Anticipos sin DIN · cuenta 28</div>
+      <div class="tabla"><table>
+        <thead><tr><th>PO</th><th>Proveedor</th><th>Pagado</th><th class="num">Días</th><th class="num">Saldo $</th>
+          <th class="num">Saldo divisa</th><th>DIN</th><th>Estado</th></tr></thead>
+        <tbody id="x-ants"></tbody></table></div>
     </section>
 
     <section id="tab-recurrentes" class="oculto">
@@ -272,6 +290,7 @@ function irA(tab) {
   if (tab === "propuestas") cargarPropuestas();
   if (tab === "tablero") cargarTablero();
   if (tab === "recurrentes") cargarRecurrentes();
+  if (tab === "comex") cargarComex();
 }
 
 // ---------- pendientes ----------
@@ -342,6 +361,54 @@ function pintarCartola() {
 $("#c-cargar").addEventListener("click", cargarCartola);
 ["#c-banco", "#c-ver"].forEach((s) => $(s).addEventListener("change", pintarCartola));
 $("#c-buscar").addEventListener("input", pintarCartola);
+
+// ---------- comex ----------
+let COMEX = null;
+const EST_ANT = { sin_din: ["Sin DIN: en camino", "falta"], aplicar: ["Llegó la DIN: aplicar el anticipo", ""],
+  din_no_en_laudus: ["DIN en Embarques, falta en Laudus", "falta"], din_pagada: ["DIN ya saldada: revisar", "falta"] };
+function dias(d) { return d ? Math.round((Date.now() - new Date(d + "T12:00:00")) / 864e5) : ""; }
+function divisa(v, m) { return v == null || !m ? "" : `${m} ${Number(v).toLocaleString("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+async function cargarComex() {
+  $("#x-dins").innerHTML = $("#x-ants").innerHTML = '<tr><td colspan="8" class="vacio">Cargando…</td></tr>';
+  try { COMEX = await rpc("pag_comex"); pintarComex(); }
+  catch (e) { $("#x-dins").innerHTML = $("#x-ants").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarComex() {
+  const c = COMEX || {};
+  if (!c.foto) {
+    $("#x-foto").innerHTML = "";
+    $("#x-tarjetas").innerHTML = '<div class="espera">Todavía no hay foto de Laudus. En la carpeta PAGOS corre <span class="mono">python pagos_comex_foto.py</span> y vuelve a abrir esta pestaña.</div>';
+    $("#x-dins").innerHTML = $("#x-ants").innerHTML = ""; return;
+  }
+  const raros = c.raros || {};
+  $("#x-foto").innerHTML = `<span>Foto de Laudus: <b>${new Date(c.foto.en).toLocaleString("es-CL")}</b> (desde ${fecha(c.foto.desde)}, ${num(c.foto.lineas)} líneas)</span>
+    <span>Para refrescar: <span class="mono">python pagos_comex_foto.py</span></span>
+    ${raros.dins_saldo_deudor || raros.anticipos_saldo_acreedor ? `<span class="chip falta">Saldos al revés: ${num(raros.dins_saldo_deudor)} DIN y ${num(raros.anticipos_saldo_acreedor)} anticipos</span>` : ""}`;
+  const q = $("#x-buscar").value.trim().toLowerCase().replace(/\./g, ""), est = $("#x-estado").value;
+  const pasa = (o) => !q || JSON.stringify(o).toLowerCase().replace(/\./g, "").includes(q);
+  const dins = (c.dins || []).filter(pasa), ants = (c.anticipos || []).filter((a) => pasa(a) && (!est || a.estado === est));
+  const tot = (l) => l.reduce((s, x) => s + Number(x.saldo || 0), 0);
+  const todosA = c.anticipos || [], aplicar = todosA.filter((a) => a.estado === "aplicar");
+  $("#x-tarjetas").innerHTML = [
+    [c.dins.length, "DIN sin pagar", tot(c.dins)],
+    [todosA.filter((a) => a.estado === "sin_din").length, "Anticipos sin DIN (en camino)", tot(todosA.filter((a) => a.estado === "sin_din"))],
+    [aplicar.length, "Anticipos con DIN que falta aplicar", tot(aplicar)],
+    [todosA.filter((a) => a.estado === "din_no_en_laudus" || a.estado === "din_pagada").length, "Anticipos para revisar", tot(todosA.filter((a) => a.estado === "din_no_en_laudus" || a.estado === "din_pagada"))],
+  ].map(([n, t, m]) => `<div class="tarjeta ${n ? "" : "cero"}"><div class="n">${num(n)}</div><div class="t">${t}</div><div class="m">${pesos(m)}</div></div>`).join("");
+  $("#x-dins").innerHTML = dins.length ? dins.map((d) => `<tr>
+      <td class="mono">${esc(d.doc)}</td><td>${esc(d.prov || "")}</td><td>${fecha(d.desde)}</td><td class="num">${dias(d.desde)}</td>
+      <td>${esc(d.pos || "")}</td><td class="num">${pesos(d.saldo)}</td><td class="num">${divisa(d.saldo_div, d.moneda)}</td>
+      <td>${Number(d.anticipos_po) > 1 ? `<span class="chip">aplicar anticipos ${pesos(d.anticipos_po)}</span>` : '<span class="chip falta">pagar desde Ebury</span>'}</td></tr>`).join("")
+    : '<tr><td colspan="8" class="vacio">No hay DIN sin pagar con ese filtro.</td></tr>';
+  $("#x-ants").innerHTML = ants.length ? ants.map((a) => { const [t, k] = EST_ANT[a.estado] || [a.estado, ""]; return `<tr>
+      <td class="mono">${esc(a.doc)}</td><td>${esc(a.prov || "")}</td><td>${fecha(a.desde)}</td><td class="num">${dias(a.desde)}</td>
+      <td class="num">${pesos(a.saldo)}</td><td class="num">${divisa(a.saldo_div, a.moneda)}</td>
+      <td class="mono">${esc(a.din_norm || "")}</td><td><span class="chip ${k}">${t}</span></td></tr>`; }).join("")
+    : '<tr><td colspan="8" class="vacio">No hay anticipos con ese filtro.</td></tr>';
+}
+$("#x-recargar").addEventListener("click", cargarComex);
+$("#x-buscar").addEventListener("input", pintarComex);
+$("#x-estado").addEventListener("change", pintarComex);
 
 // ---------- propuestas ----------
 async function cargarPropuestas() {
