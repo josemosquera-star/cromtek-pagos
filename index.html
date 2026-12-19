@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagos · Cromtek</title>
+<style>
+  :root {
+    --fondo: #f6f7f9; --papel: #ffffff; --tinta: #1d2330; --suave: #5d6677; --linea: #e3e6ec;
+    --acento: #1f5fbf; --acento-suave: #e8f0fc; --verde: #1d7a46; --verde-suave: #e6f4ec;
+    --rojo: #b3261e; --rojo-suave: #fbeaea; --ambar: #8a5a00; --ambar-suave: #fff4dc;
+    --radio: 10px; --sombra: 0 1px 2px rgba(20,30,50,.06), 0 2px 8px rgba(20,30,50,.05);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tinta); background: var(--fondo); }
+  header { background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 5; }
+  .barra { max-width: 1200px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 18px; }
+  .marca { font-weight: 700; letter-spacing: .2px; }
+  .marca small { color: var(--suave); font-weight: 500; margin-left: 6px; }
+  nav { display: flex; gap: 4px; flex: 1; }
+  nav button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; font: inherit; color: var(--suave); cursor: pointer; }
+  nav button.activo { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+  .quien { color: var(--suave); font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  main { max-width: 1200px; margin: 0 auto; padding: 22px 20px 60px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 18px; }
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .tarjeta { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px; box-shadow: var(--sombra); cursor: default; }
+  .tarjeta.link { cursor: pointer; }
+  .tarjeta .n { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tarjeta .t { color: var(--suave); margin-top: 4px; }
+  .tarjeta .m { margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .tarjeta.cero .n { color: var(--suave); }
+  .filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--suave); }
+  input, select, textarea { font: inherit; padding: 7px 9px; border: 1px solid var(--linea); border-radius: 8px; background: var(--papel); color: var(--tinta); }
+  button.b { font: inherit; border: 1px solid var(--linea); background: var(--papel); padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+  button.b.primario { background: var(--acento); border-color: var(--acento); color: #fff; }
+  button.b.verde { background: var(--verde); border-color: var(--verde); color: #fff; }
+  button.b.rojo { color: var(--rojo); border-color: #e9c4c1; }
+  button.b:disabled { opacity: .5; cursor: default; }
+  .tabla { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: auto; box-shadow: var(--sombra); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
+  th { font-size: 12px; color: var(--suave); font-weight: 600; background: #fafbfc; position: sticky; top: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .ing { color: var(--verde); } .egr { color: var(--tinta); }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--verde-suave); color: var(--verde); margin: 0 4px 2px 0; }
+  .chip.falta { background: var(--ambar-suave); color: var(--ambar); }
+  .resumen { display: flex; gap: 18px; color: var(--suave); margin: 10px 2px; font-size: 13px; flex-wrap: wrap; }
+  .resumen b { color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .prop { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); margin-bottom: 14px; }
+  .prop .cab { padding: 14px 16px; display: flex; gap: 16px; align-items: start; justify-content: space-between; flex-wrap: wrap; }
+  .prop .cab .titulo { font-weight: 600; }
+  .prop .cab .meta { color: var(--suave); font-size: 13px; margin-top: 2px; }
+  .prop .acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .prop table { border-top: 1px solid var(--linea); }
+  .rechazo { display: none; gap: 8px; padding: 0 16px 14px; }
+  .rechazo.abierto { display: flex; }
+  .rechazo input { flex: 1; }
+  .aviso { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+  .aviso.error { background: var(--rojo-suave); color: var(--rojo); }
+  .aviso.ok { background: var(--verde-suave); color: var(--verde); }
+  .aviso.info { background: var(--acento-suave); color: var(--acento); }
+  .vacio { color: var(--suave); padding: 30px; text-align: center; }
+  #entrar { max-width: 360px; margin: 12vh auto; background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; padding: 26px; box-shadow: var(--sombra); display: grid; gap: 12px; }
+  #entrar h1 { margin: 0; font-size: 20px; }
+  .oculto { display: none !important; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--suave); }
+</style>
+</head>
+<body>
+
+<form id="entrar" class="oculto" autocomplete="on">
+  <h1>Pagos · Cromtek</h1>
+  <div class="sub" style="margin:0">Entra con tu usuario de Cromtek.</div>
+  <div id="entrar-error" class="aviso error oculto"></div>
+  <label>Correo <input id="correo" type="email" autocomplete="username" required></label>
+  <label>Clave <input id="clave" type="password" autocomplete="current-password" required></label>
+  <button class="b primario" type="submit">Entrar</button>
+</form>
+
+<div id="app" class="oculto">
+  <header>
+    <div class="barra">
+      <div class="marca">Pagos<small>Cromtek</small></div>
+      <nav>
+        <button data-tab="pendientes" class="activo">Pendientes</button>
+        <button data-tab="cartola">Cartola</button>
+        <button data-tab="propuestas">Propuestas</button>
+      </nav>
+      <div class="quien"><span id="yo"></span><button class="b" id="salir">Salir</button></div>
+    </div>
+  </header>
+  <main>
+    <div id="aviso" class="aviso oculto"></div>
+
+    <section id="tab-pendientes">
+      <h2>Pendientes</h2>
+      <p class="sub">Lo que falta por hacer, contado por tipo. Banco: últimos 45 días.</p>
+      <div class="tarjetas" id="pend"></div>
+    </section>
+
+    <section id="tab-cartola" class="oculto">
+      <h2>Cartola</h2>
+      <p class="sub">Movimientos del banco con su comprobante en Laudus, si ya lo tienen.</p>
+      <div class="filtros">
+        <label>Desde <input type="date" id="c-desde"></label>
+        <label>Hasta <input type="date" id="c-hasta"></label>
+        <label>Banco <select id="c-banco"><option value="">Todos</option></select></label>
+        <label>Mostrar <select id="c-ver">
+          <option value="todos">Todo</option><option value="sin">Sin comprobante</option><option value="con">Con comprobante</option>
+          <option value="egr">Solo egresos</option><option value="ing">Solo ingresos</option>
+          <option value="egr-sin">Egresos sin comprobante</option><option value="ing-sin">Ingresos sin comprobante</option></select></label>
+        <label>Buscar <input id="c-buscar" placeholder="glosa, contraparte, monto"></label>
+        <button class="b primario" id="c-cargar">Ver</button>
+      </div>
+      <div class="resumen" id="c-resumen"></div>
+      <div class="tabla"><table>
+        <thead><tr><th>Fecha</th><th>Banco</th><th>Glosa</th><th>Contraparte</th><th class="num">Ingreso</th><th class="num">Egreso</th><th>Laudus</th></tr></thead>
+        <tbody id="c-filas"></tbody>
+      </table></div>
+    </section>
+
+    <section id="tab-propuestas" class="oculto">
+      <h2>Propuestas</h2>
+      <p class="sub">Asientos que armó el asistente y esperan aprobación. El script de Jose escribe en Laudus solo lo aprobado.</p>
+      <div class="filtros">
+        <label>Estado <select id="p-estado">
+          <option value="borrador">Esperan aprobación</option><option value="aprobada">Aprobadas, por escribir</option>
+          <option value="escrita">Escritas</option><option value="rechazada">Rechazadas</option><option value="">Todas</option></select></label>
+      </div>
+      <div id="props"></div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Clave publicable (pública por diseño). Sin usuario autorizado no se ve nada: todo pasa por funciones pagos.pag_*.
+const URL_BASE = "https://neeugizzxvxriewwrzqy.supabase.co";
+const CLAVE_PUBLICA = "sb_publishable_XeOYwDbGj_Y78QDVsjdfOQ_D1-GxTry";
+const sb = supabase.createClient(URL_BASE, CLAVE_PUBLICA, { db: { schema: "pagos" } });
+
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pesos = (n) => (n == null || n === "" ? "" : "$" + Math.round(Number(n)).toLocaleString("es-CL"));
+const num = (n) => Number(n || 0).toLocaleString("es-CL");
+const fecha = (f) => (f ? f.slice(8, 10) + "-" + f.slice(5, 7) + "-" + f.slice(0, 4) : "");
+const hoyISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const restarDias = (iso, d) => { const x = new Date(iso + "T12:00:00"); x.setDate(x.getDate() - d); return x.toISOString().slice(0, 10); };
+let YO = null, CARTOLA = [];
+
+function aviso(texto, tipo = "info") {
+  const a = $("#aviso");
+  if (!texto) { a.className = "aviso oculto"; return; }
+  a.className = "aviso " + tipo; a.textContent = texto;
+  if (tipo === "ok") setTimeout(() => aviso(null), 5000);
+}
+async function rpc(fn, args = {}) {
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ---------- sesión ----------
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $("#entrar").classList.remove("oculto"); $("#app").classList.add("oculto"); return; }
+  try {
+    const yo = await rpc("pag_yo");
+    YO = yo && yo[0];
+    if (!YO) throw new Error("Tu usuario no está autorizado en Pagos");
+  } catch (e) {
+    await sb.auth.signOut();
+    $("#entrar").classList.remove("oculto"); $("#app").classList.add("oculto");
+    const er = $("#entrar-error"); er.textContent = e.message; er.classList.remove("oculto");
+    return;
+  }
+  $("#entrar").classList.add("oculto"); $("#app").classList.remove("oculto");
+  $("#yo").textContent = `${YO.nombre} · ${YO.rol}`;
+  $("#c-hasta").value = hoyISO(); $("#c-desde").value = restarDias(hoyISO(), 14);
+  cargarPendientes();
+}
+$("#entrar").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const er = $("#entrar-error"); er.classList.add("oculto");
+  const { error } = await sb.auth.signInWithPassword({ email: $("#correo").value.trim().toLowerCase(), password: $("#clave").value });
+  $("#clave").value = "";
+  if (error) { er.textContent = "No pude entrar: " + error.message; er.classList.remove("oculto"); return; }
+  iniciar();
+});
+$("#salir").addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); });
+
+// ---------- pestañas ----------
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
+function irA(tab) {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
+  ["pendientes", "cartola", "propuestas"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  aviso(null);
+  if (tab === "pendientes") cargarPendientes();
+  if (tab === "cartola" && !CARTOLA.length) cargarCartola();
+  if (tab === "propuestas") cargarPropuestas();
+}
+
+// ---------- pendientes ----------
+const DESTINO = { "Propuestas por aprobar": ["propuestas", "borrador"], "Aprobadas por escribir": ["propuestas", "aprobada"],
+  "Egresos del banco sin comprobante": ["cartola", "sin"], "Ingresos del banco sin comprobante": ["cartola", "sin"] };
+async function cargarPendientes() {
+  $("#pend").innerHTML = '<div class="vacio">Cargando…</div>';
+  try {
+    const filas = await rpc("pag_pendientes");
+    $("#pend").innerHTML = filas.map((f) => `
+      <div class="tarjeta ${f.cantidad ? "" : "cero"} ${DESTINO[f.tipo] ? "link" : ""}" data-tipo="${esc(f.tipo)}">
+        <div class="n">${num(f.cantidad)}</div>
+        <div class="t">${esc(f.tipo)}</div>
+        ${f.monto ? `<div class="m">${pesos(f.monto)}</div>` : ""}
+      </div>`).join("");
+    document.querySelectorAll("#pend .tarjeta.link").forEach((t) => t.addEventListener("click", () => {
+      const [tab, valor] = DESTINO[t.dataset.tipo];
+      if (tab === "propuestas") $("#p-estado").value = valor;
+      if (tab === "cartola") { $("#c-ver").value = t.dataset.tipo.startsWith("Egresos") ? "egr-sin" : "ing-sin"; CARTOLA = []; }
+      irA(tab);
+    }));
+  } catch (e) { $("#pend").innerHTML = ""; aviso(e.message, "error"); }
+}
+
+// ---------- cartola ----------
+async function cargarCartola() {
+  $("#c-filas").innerHTML = '<tr><td colspan="7" class="vacio">Cargando…</td></tr>';
+  try {
+    CARTOLA = await rpc("pag_cartola", { p_desde: $("#c-desde").value, p_hasta: $("#c-hasta").value, p_banco: null });
+    const bancos = [...new Set(CARTOLA.map((m) => m.banco).filter(Boolean))].sort();
+    const sel = $("#c-banco"), actual = sel.value;
+    sel.innerHTML = '<option value="">Todos</option>' + bancos.map((b) => `<option>${esc(b)}</option>`).join("");
+    sel.value = bancos.includes(actual) ? actual : "";
+    pintarCartola();
+  } catch (e) { $("#c-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarCartola() {
+  const ver = $("#c-ver").value, banco = $("#c-banco").value, q = $("#c-buscar").value.trim().toLowerCase();
+  const filas = CARTOLA.filter((m) => {
+    const tiene = m.comprobantes && m.comprobantes.length;
+    if (banco && m.banco !== banco) return false;
+    if (ver === "sin" && tiene) return false;
+    if (ver === "con" && !tiene) return false;
+    if (ver === "egr" && m.monto >= 0) return false;
+    if (ver === "ing" && m.monto <= 0) return false;
+    if (ver === "egr-sin" && (m.monto >= 0 || tiene)) return false;
+    if (ver === "ing-sin" && (m.monto <= 0 || tiene)) return false;
+    if (q && !`${m.glosa} ${m.contraparte} ${Math.abs(m.monto)} ${m.referencia}`.toLowerCase().includes(q.replace(/\./g, ""))) return false;
+    return true;
+  });
+  const ing = filas.filter((m) => m.monto > 0).reduce((s, m) => s + m.monto, 0);
+  const egr = filas.filter((m) => m.monto < 0).reduce((s, m) => s - m.monto, 0);
+  const sin = filas.filter((m) => !(m.comprobantes && m.comprobantes.length)).length;
+  $("#c-resumen").innerHTML = `<span><b>${num(filas.length)}</b> movimientos</span><span>Ingresos <b>${pesos(ing)}</b></span>
+    <span>Egresos <b>${pesos(egr)}</b></span><span>Sin comprobante <b>${num(sin)}</b></span>`;
+  $("#c-filas").innerHTML = filas.length ? filas.map((m) => `
+    <tr>
+      <td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.glosa)}</td><td>${esc(m.contraparte)}</td>
+      <td class="num ing">${m.monto > 0 ? pesos(m.monto) : ""}</td>
+      <td class="num egr">${m.monto < 0 ? pesos(-m.monto) : ""}</td>
+      <td>${m.comprobantes && m.comprobantes.length ? m.comprobantes.map((n) => `<span class="chip">n.º ${num(n)}</span>`).join("")
+                                                  : '<span class="chip falta">falta</span>'}</td>
+    </tr>`).join("") : '<tr><td colspan="7" class="vacio">No hay movimientos con ese filtro.</td></tr>';
+}
+$("#c-cargar").addEventListener("click", cargarCartola);
+["#c-banco", "#c-ver"].forEach((s) => $(s).addEventListener("change", pintarCartola));
+$("#c-buscar").addEventListener("input", pintarCartola);
+
+// ---------- propuestas ----------
+async function cargarPropuestas() {
+  $("#props").innerHTML = '<div class="vacio">Cargando…</div>';
+  try {
+    const estado = $("#p-estado").value || null;
+    const ps = await rpc("pag_propuestas", { p_estado: estado });
+    if (!ps.length) { $("#props").innerHTML = '<div class="vacio">No hay propuestas en este estado.</div>'; return; }
+    const puede = YO && YO.rol === "aprobador";
+    $("#props").innerHTML = ps.map((p) => {
+      const lineas = Array.isArray(p.lineas) ? p.lineas : [];
+      return `
+      <div class="prop" data-id="${p.id}" data-huella="${esc(p.huella)}">
+        <div class="cab">
+          <div>
+            <div class="titulo">#${p.id} · ${esc(p.nombre)}</div>
+            <div class="meta">${esc(p.clase)} ${esc(p.tipo_asiento || "")} · fecha ${fecha(p.fecha)} · ${pesos(p.total)} · receta ${esc(p.receta)} · armó ${esc(p.creada_por)}
+              ${p.aprobada_por ? ` · aprobó ${esc(p.aprobada_por)}` : ""}${p.motivo ? ` · ${esc(p.motivo)}` : ""}</div>
+          </div>
+          <div class="acciones">
+            ${p.estado === "borrador" && puede ? `<button class="b verde" data-accion="aprobar">Aprobar</button>
+              <button class="b rojo" data-accion="abrir-rechazo">Rechazar</button>` : `<span class="chip ${p.estado === "rechazada" ? "falta" : ""}">${esc(p.estado)}</span>`}
+            ${p.estado === "aprobada" && puede ? `<button class="b rojo" data-accion="abrir-rechazo">Rechazar</button>` : ""}
+          </div>
+        </div>
+        <div class="rechazo"><input placeholder="Motivo del rechazo (obligatorio)"><button class="b rojo" data-accion="rechazar">Confirmar rechazo</button></div>
+        <table>
+          <thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th>Glosa</th><th>Documento</th><th>Relacionado</th><th>Divisa</th></tr></thead>
+          <tbody>${lineas.map((l) => `<tr>
+            <td>${esc(l.cuenta)}</td><td class="num">${l.debe ? pesos(l.debe) : ""}</td><td class="num">${l.haber ? pesos(l.haber) : ""}</td>
+            <td>${esc(l.glosa)}</td><td>${esc(l.documento || "")}</td><td>${esc(l.relacionado ? l.relacionado.nombre || l.relacionado.id : "")}</td>
+            <td>${l.moneda ? esc(`${l.moneda} ${Number(l.original).toLocaleString("es-CL")} × ${Number(l.tc).toLocaleString("es-CL")}`) : ""}</td></tr>`).join("")}</tbody>
+        </table>
+        <div class="mono" style="padding:8px 16px">huella ${esc((p.huella || "").slice(0, 16))}…</div>
+      </div>`;
+    }).join("");
+  } catch (e) { $("#props").innerHTML = ""; aviso(e.message, "error"); }
+}
+$("#p-estado").addEventListener("change", cargarPropuestas);
+$("#props").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-accion]"); if (!b) return;
+  const caja = b.closest(".prop"), id = Number(caja.dataset.id), huella = caja.dataset.huella;
+  const acc = b.dataset.accion;
+  if (acc === "abrir-rechazo") { caja.querySelector(".rechazo").classList.toggle("abierto"); caja.querySelector(".rechazo input").focus(); return; }
+  b.disabled = true;
+  try {
+    if (acc === "aprobar") { await rpc("pag_aprobar", { p_id: id, p_huella: huella }); aviso(`Propuesta #${id} aprobada. El script la puede escribir.`, "ok"); }
+    if (acc === "rechazar") {
+      const motivo = caja.querySelector(".rechazo input").value.trim();
+      if (!motivo) { aviso("Escribe el motivo del rechazo.", "error"); b.disabled = false; return; }
+      await rpc("pag_rechazar", { p_id: id, p_motivo: motivo }); aviso(`Propuesta #${id} rechazada.`, "ok");
+    }
+    cargarPropuestas();
+  } catch (e) { aviso(e.message, "error"); b.disabled = false; }
+});
+
+iniciar();
+</script>
+</body>
+</html>
