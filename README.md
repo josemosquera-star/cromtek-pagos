@@ -1,9 +1,33 @@
 # cromtek-pagos
 
-App web de Pagos de Cromtek (pestañas Pendientes, Cartola y Propuestas), publicada con GitHub Pages.
+App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, Tablero, Propuestas, Cartola, Comex y Recurrentes.
 
 - Toda la información vive en la base (Supabase, esquema `pagos`) y solo se lee o cambia llamando funciones `pagos.pag_*`,
   que primero revisan que el usuario esté autorizado en `pagos.usuarios`.
 - Este repositorio es público: aquí no van claves de servidor, tokens, correos de clientes ni datos.
   La clave que aparece en `index.html` es la clave publicable de Supabase, pública por diseño.
 - En Laudus no se escribe desde la app: se escribe con los scripts de Pagos, solo lo aprobado, después del «PASA».
+
+## De dónde sale cada pestaña
+
+| Pestaña | Datos | Cómo se refresca |
+|---|---|---|
+| Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`); se aprueba, rechaza o desaprueba aquí; `pagos_comprobante.py --propuesta N --escribir` la pasa a Laudus |
+| Tablero | `pagos.tarjetas` | se mueve a mano o solo (`pag_avanzar`) cuando su propuesta queda escrita |
+| Cartola | vistas de banco del núcleo | automático |
+| Comex | foto de las cuentas 87 y 28 de Laudus + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | `python pagos_comex_foto.py` en la carpeta PAGOS (solo lee Laudus) |
+| Recurrentes | `pagos.recurrentes` | crea las tarjetas de los próximos 35 días |
+
+## Funciones
+
+- Propuestas: `pag_proponer`, `pag_aprobar(id, huella)`, `pag_rechazar(id, motivo)`, `pag_retirar(id, motivo)` (solo en borrador),
+  `pag_desaprobar(id, motivo)` (solo aprobador, y solo si el script todavía no la tomó), `pag_por_escribir`, `pag_tomar`, `pag_escrito`.
+- Comex: `pag_comex()` (lo que muestra la pestaña) y `pag_comex_cargar(p)` (lo llama `pagos_comex_foto.py`; reemplaza la foto anterior).
+- Tablero: `pag_tablero`, `pag_mover_tarjeta`, `pag_tarjeta_guardar`, `pag_avanzar`.
+
+## Para quien mantiene la base
+
+- Desde el MCP (rol postgres) no hay usuario: las funciones que llaman a `_autorizado()` fallan («Tu usuario no está autorizado»).
+  Se pueden usar `pag_proponer`, `pag_retirar`, `pag_desaprobar`, `pag_tarjeta_guardar` y `pag_avanzar`; para mover tarjetas, `pag_avanzar()`.
+- En funciones PL/pgSQL usar `$fn$` como delimitador y `chr(36)` para el signo «$»: con `$$` y un `'$'` adentro, la migración falla con «syntax error at or near from».
+- Las glosas se arman con puntos de miles: `to_char(…,'FM9G999G999')` en la base da comas.
