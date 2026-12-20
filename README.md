@@ -36,6 +36,17 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 - En funciones PL/pgSQL usar `$fn$` como delimitador y `chr(36)` para el signo «$»: con `$$` y un `'$'` adentro, la migración falla con «syntax error at or near from».
 - Las glosas se arman con puntos de miles: `to_char(…,'FM9G999G999')` en la base da comas.
 
+## Escribir en Laudus: el lote
+
+Las propuestas aprobadas se escriben desde la carpeta PAGOS con `python pagos_lote.py 12 13 14` (números separados por espacio o por coma; las dos formas sirven desde el 20-12). Un solo PASA para todo el lote; el script se detiene en la primera que no pueda escribir y muestra el comando para seguir con las que faltan: ese comando se copia tal cual.
+
+Antes de pasar un lote, el asistente:
+- cruza cada propuesta con la cuenta de contrapartida **leída ese día** en Laudus (`python pagos_cuenta.py <cuenta> <desde>`, por ejemplo la 96 para Tesorería), nunca con exportaciones de días anteriores. Una propuesta que lleva más de un día en borrador se vuelve a cruzar, porque otra persona pudo ingresarla mientras tanto (así pasó con las Tesorerías de noviembre que Felipe ingresó el 15-12);
+- saca del lote las que ya estén en Laudus (las retira con el número que tienen allá) y las que esperan a otra persona;
+- entrega el comando ya armado con los números de las propuestas que quedan, en una sola línea.
+
+Si el script avisa un posible duplicado, no se repite con `--ignorar` sin antes mirar el comprobante que nombra.
+
 ## Monday de pagos (dado de baja el 19-12-2026)
 
 Ya no se usa. Lo que servía quedó aquí: las filas activas son tarjetas (columna `monday_item`), los comentarios de las filas están en `pagos.monday_notas` (`pag_monday_notas`) y se ven en cada tarjeta, y la exportación completa de 1.712 filas al 13-12 está en la carpeta PAGOS de Drive (`monday_pagos_legado_2026-12-13.json`, no en este repositorio).
