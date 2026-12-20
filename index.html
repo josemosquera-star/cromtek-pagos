@@ -423,7 +423,7 @@ function pintarComex() {
     $("#x-dins").innerHTML = $("#x-ants").innerHTML = ""; return;
   }
   const raros = c.raros || {};
-  $("#x-foto").innerHTML = `<span>Foto de Laudus: <b>${new Date(c.foto.en).toLocaleString("es-CL")}</b> (desde ${fecha(c.foto.desde)}, ${num(c.foto.lineas)} líneas)</span>
+  $("#x-foto").innerHTML = `<span>Foto de Laudus: <b>${new Date(c.foto.en).toLocaleString("es-CL")}</b> (desde ${fecha(c.foto.desde)}, ${num(c.foto.lineas)} líneas)${c.foto.escritas_despues ? ` + ${c.foto.escritas_despues} comprobantes que escribimos después${c.foto.borradas_despues ? ` y ${c.foto.borradas_despues} borrados` : ""}, ya sumados` : ""}</span>
     <span>Para refrescar: <span class="mono">python pagos_comex_foto.py</span></span>
     ${raros.dins_saldo_deudor || raros.anticipos_saldo_acreedor ? `<span class="chip falta">Saldos al revés: ${num(raros.dins_saldo_deudor)} DIN y ${num(raros.anticipos_saldo_acreedor)} anticipos</span>` : ""}`;
   const q = $("#x-buscar").value.trim().toLowerCase().replace(/\./g, ""), est = $("#x-estado").value;

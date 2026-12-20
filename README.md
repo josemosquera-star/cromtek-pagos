@@ -17,7 +17,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 | Historial | `pagos.tarjetas` en columna `archivado` | `pag_cerrar_registradas()` (corre al abrir Tablero o Prioridad) pasa aquí todo lo escrito en Laudus, con su n.º |
 | Tablero | `pagos.tarjetas` | se mueve a mano o solo (`pag_avanzar`) cuando su propuesta queda escrita |
 | Cartola | vistas de banco del núcleo | automático |
-| Comex | foto de las cuentas 87 y 28 de Laudus + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | `python pagos_comex_foto.py` en la carpeta PAGOS (solo lee Laudus) |
+| Comex | foto de las cuentas 87 y 28 de Laudus + los comprobantes que escribimos o borramos después de la foto (`pagos.escrituras`), así queda al día sin volver a correr el script; + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | `python pagos_comex_foto.py` en la carpeta PAGOS (solo lee Laudus) |
 | Recurrentes | `pagos.recurrentes` | crea las tarjetas de los próximos 35 días |
 
 ## Funciones
