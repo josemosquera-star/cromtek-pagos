@@ -137,7 +137,7 @@
         <label>Hasta <input type="date" id="c-hasta"></label>
         <label>Banco <select id="c-banco"><option value="">Todos</option></select></label>
         <label>Mostrar <select id="c-ver">
-          <option value="todos">Todo</option><option value="sin">Sin comprobante</option><option value="con">Con comprobante</option>
+          <option value="sin">Falta en Laudus</option><option value="todos">Todo</option><option value="con">Con comprobante</option>
           <option value="egr">Solo egresos</option><option value="ing">Solo ingresos</option>
           <option value="egr-sin">Egresos sin comprobante</option><option value="ing-sin">Ingresos sin comprobante</option></select></label>
         <label>Buscar <input id="c-buscar" placeholder="glosa, contraparte, monto"></label>
@@ -375,7 +375,7 @@ async function cargarCartola() {
 function pintarCartola() {
   const ver = $("#c-ver").value, banco = $("#c-banco").value, q = $("#c-buscar").value.trim().toLowerCase();
   const filas = CARTOLA.filter((m) => {
-    const tiene = m.comprobantes && m.comprobantes.length;
+    const tiene = (m.comprobantes && m.comprobantes.length) || m.no_aplica;
     if (banco && m.banco !== banco) return false;
     if (ver === "sin" && tiene) return false;
     if (ver === "con" && !tiene) return false;
@@ -388,16 +388,16 @@ function pintarCartola() {
   });
   const ing = filas.filter((m) => m.monto > 0).reduce((s, m) => s + m.monto, 0);
   const egr = filas.filter((m) => m.monto < 0).reduce((s, m) => s - m.monto, 0);
-  const sin = filas.filter((m) => !(m.comprobantes && m.comprobantes.length)).length;
+  const sin = filas.filter((m) => !(m.comprobantes && m.comprobantes.length) && !m.no_aplica).length;
   $("#c-resumen").innerHTML = `<span><b>${num(filas.length)}</b> movimientos</span><span>Ingresos <b>${pesos(ing)}</b></span>
-    <span>Egresos <b>${pesos(egr)}</b></span><span>Sin comprobante <b>${num(sin)}</b></span>`;
+    <span>Egresos <b>${pesos(egr)}</b></span><span>Falta en Laudus <b>${num(sin)}</b></span>`;
   $("#c-filas").innerHTML = filas.length ? filas.map((m) => `
     <tr>
       <td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.glosa)}</td><td>${esc(m.contraparte)}</td>
       <td class="num ing">${m.monto > 0 ? pesos(m.monto) : ""}</td>
       <td class="num egr">${m.monto < 0 ? pesos(-m.monto) : ""}</td>
       <td>${m.comprobantes && m.comprobantes.length ? m.comprobantes.map((n) => `<span class="chip">n.º ${num(n)}</span>`).join("")
-                                                  : '<span class="chip falta">falta</span>'}</td>
+                                                  : m.no_aplica ? `<span class="chip" title="${esc(m.no_aplica)}">no lleva</span>` : '<span class="chip falta">falta</span>'}</td>
     </tr>`).join("") : '<tr><td colspan="7" class="vacio">No hay movimientos con ese filtro.</td></tr>';
 }
 $("#c-cargar").addEventListener("click", cargarCartola);
