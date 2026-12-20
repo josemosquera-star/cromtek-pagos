@@ -36,6 +36,14 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 - En funciones PL/pgSQL usar `$fn$` como delimitador y `chr(36)` para el signo «$»: con `$$` y un `'$'` adentro, la migración falla con «syntax error at or near from».
 - Las glosas se arman con puntos de miles: `to_char(…,'FM9G999G999')` en la base da comas.
 
+## Cartola: qué tiene comprobante
+
+Un movimiento del banco queda amarrado (`pagos.conciliacion`) de dos formas:
+- `script`: lo amarra `pagos_comprobante.py` al escribir una propuesta.
+- `cruce_laudus`: `python pagos_cruce_cartola.py [desde]` cruza cada movimiento de Chile, BCI y Scotiabank con las líneas de la cuenta de ese banco en Laudus (8, 405, 469), por monto y lado, la fecha más cercana hasta 15 días; si no hay una línea sola, varias líneas de un mismo comprobante que sumen el movimiento. Toma todo lo que esté en Laudus, entre por donde entre: cobros del agente de cobranza, pagos, traspasos, devoluciones, rebotes, lo ingresado a mano. Solo lee Laudus. Lo que queda sin pareja es lo que de verdad falta en Laudus.
+
+Se corre junto con la foto de Comex, y siempre antes de revisar «Egresos/abonos sin comprobante».
+
 ## Escribir en Laudus: el lote
 
 Las propuestas aprobadas se escriben desde la carpeta PAGOS con `python pagos_lote.py 12 13 14` (números separados por espacio o por coma; las dos formas sirven desde el 20-12). Un solo PASA para todo el lote; el script se detiene en la primera que no pueda escribir y muestra el comando para seguir con las que faltan: ese comando se copia tal cual.
