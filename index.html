@@ -297,7 +297,7 @@ async function iniciar() {
   }
   $("#entrar").classList.add("oculto"); $("#app").classList.remove("oculto");
   $("#yo").textContent = `${YO.nombre} · ${YO.rol}`;
-  $("#c-hasta").value = hoyISO(); $("#c-desde").value = restarDias(hoyISO(), 14);
+  $("#c-hasta").value = hoyISO(); $("#c-desde").value = restarDias(hoyISO(), 60);  // 60 días: con 14 se escondían pendientes de principio de mes
   try { (await rpc("pag_recetas")).forEach((r) => { RECETA[r.codigo] = r; }); } catch (e) { /* sin recetas: se muestra el código */ }
   cargarPendientes();
 }
