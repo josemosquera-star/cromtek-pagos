@@ -84,6 +84,9 @@
   .tag { font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--acento-suave); color: var(--acento); margin-right: 4px; }
   .tag.P1 { background: var(--rojo-suave); color: var(--rojo); }
   .kanban.prio { grid-template-columns: repeat(6, minmax(210px, 1fr)); }
+  dialog { border: 0; border-radius: var(--radio); padding: 18px; max-width: min(1100px, 95vw); box-shadow: 0 10px 40px #0003; }
+  dialog::backdrop { background: #0007; }
+  dialog .form-rec { margin: 0; }
   .pcol.sobre, .col.sobre { outline: 2px dashed var(--acento); }
   .pcol.p1 { background: #fbecec; } .pcol.p2 { background: #fff4dc; }
   .etapa { font-size: 11px; color: var(--suave); border: 1px solid var(--linea); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
@@ -162,31 +165,6 @@
         <button class="b" id="p-recargar">Actualizar</button>
         <button class="b primario oculto" id="p-nuevo">Nuevo pago</button>
       </div>
-      <form class="form-rec oculto" id="p-form">
-        <input type="hidden" name="id">
-        <label>Qué se paga <input name="titulo" required placeholder="Factura 123 Proveedor X"></label>
-        <label>A quién <input name="a_quien" list="p-quienes" autocomplete="off" required></label>
-        <datalist id="p-quienes"></datalist>
-        <label>RUT <input name="proveedor_rut" list="p-ruts" autocomplete="off" placeholder="76.123.456-7"></label>
-        <datalist id="p-ruts"></datalist>
-        <label>Monto $ <input name="monto" type="number" min="1" required></label>
-        <label>Prioridad <select name="prioridad"><option value="autorizacion">En autorización</option><option value="P1">P1 · hay que pagar</option><option value="P2">P2 · pagar pronto</option><option value="P3" selected>P3 · dentro del plazo</option><option value="apartado">PO · dejar apartado</option></select></label>
-        <label>Se paga el <input name="vence" type="date"></label>
-        <label>Banco de salida <select name="banco"><option value="">—</option><option>Chile</option><option>BCI</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
-        <label>Receta <input name="receta" list="p-recetas" placeholder="factura_nacional, tesoreria_internacion…"><small id="p-receta-hint" class="sub"></small></label>
-        <datalist id="p-recetas"></datalist>
-        <label>Documento <select name="documento_tipo"><option value="">—</option><option value="factura">Factura</option><option value="DIN">DIN</option><option value="boleta">Boleta</option><option value="honorarios">Honorarios</option><option value="otro">Otro</option></select></label>
-        <label>N.º documento <input name="documento_numero"></label>
-        <label>PO <input name="po"></label>
-        <label>Nota <input name="nota" placeholder="para reconocerlo cuando llegue al banco"></label>
-        <div style="grid-column:1/-1">
-          <div class="seccion">Documentos de la transferencia <span class="sub">— una línea por DIN, factura o guía. Para DHL, FedEx y Camaggi una transferencia paga varios documentos; el monto se suma solo.</span></div>
-          <div class="tabla"><table><thead><tr><th>Tipo</th><th>N.º</th><th class="num">Monto $</th><th></th></tr></thead><tbody id="p-docs"></tbody></table></div>
-          <button type="button" class="b" id="p-doc-add">Agregar documento</button>
-          <span id="p-docs-total" class="sub"></span>
-        </div>
-        <label>&nbsp;<button class="b primario" type="submit" id="p-submit">Crear pago</button> <button class="b" type="button" id="p-cerrar">Cerrar</button></label>
-      </form>
       <div class="kanban prio" id="p-kanban"></div>
     </section>
 
@@ -279,6 +257,34 @@
       <div id="props"></div>
     </section>
   </main>
+  <dialog id="p-dialogo">
+      <form class="form-rec" id="p-form">
+        <input type="hidden" name="id">
+        <label>Qué se paga <input name="titulo" required placeholder="Factura 123 Proveedor X"></label>
+        <label>A quién <input name="a_quien" list="p-quienes" autocomplete="off" required></label>
+        <datalist id="p-quienes"></datalist>
+        <label>RUT <input name="proveedor_rut" list="p-ruts" autocomplete="off" placeholder="76.123.456-7"></label>
+        <datalist id="p-ruts"></datalist>
+        <label>Monto $ <input name="monto" type="number" min="1" required></label>
+        <label>Prioridad <select name="prioridad"><option value="autorizacion">En autorización</option><option value="P1">P1 · hay que pagar</option><option value="P2">P2 · pagar pronto</option><option value="P3" selected>P3 · dentro del plazo</option><option value="apartado">PO · dejar apartado</option></select></label>
+        <label>Se paga el <input name="vence" type="date"></label>
+        <label>Banco de salida <select name="banco"><option value="">—</option><option>Chile</option><option>BCI</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
+        <label>Receta <input name="receta" list="p-recetas" placeholder="factura_nacional, tesoreria_internacion…"><small id="p-receta-hint" class="sub"></small></label>
+        <datalist id="p-recetas"></datalist>
+        <label>Documento <select name="documento_tipo"><option value="">—</option><option value="factura">Factura</option><option value="DIN">DIN</option><option value="boleta">Boleta</option><option value="honorarios">Honorarios</option><option value="otro">Otro</option></select></label>
+        <label>N.º documento <input name="documento_numero"></label>
+        <label>PO <input name="po"></label>
+        <label>Nota <input name="nota" placeholder="para reconocerlo cuando llegue al banco"></label>
+        <div style="grid-column:1/-1">
+          <div class="seccion">Documentos de la transferencia <span class="sub">— una línea por DIN, factura o guía. Para DHL, FedEx y Camaggi una transferencia paga varios documentos; el monto se suma solo.</span></div>
+          <div class="tabla"><table><thead><tr><th>Tipo</th><th>N.º</th><th class="num">Monto $</th><th></th></tr></thead><tbody id="p-docs"></tbody></table></div>
+          <button type="button" class="b" id="p-doc-add">Agregar documento</button>
+          <span id="p-docs-total" class="sub"></span>
+        </div>
+        <label>&nbsp;<button class="b primario" type="submit" id="p-submit">Crear pago</button> <button class="b" type="button" id="p-cerrar">Cerrar</button></label>
+      </form>
+  </dialog>
+
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -553,7 +559,7 @@ const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprob
 let TARJETAS = [], NOTAS_M = null;
 async function cargarTablero() {
   $("#kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); NOTAS_M = NOTAS_M || await rpc("pag_monday_notas", { p_item: null }); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); pintarTablero(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); NOTAS_M = NOTAS_M || await rpc("pag_monday_notas", { p_item: null }); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); await cargarBenef(); pintarTablero(); }
   catch (e) { $("#kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarTablero() {
@@ -577,7 +583,14 @@ function pintarTablero() {
         ${(NOTAS_M || []).filter((m) => String(m.item_id) === String(t.monday_item)).map((m) => `<div class="t2" title="Comentario en Monday, ${fecha(m.creada_en.slice(0, 10))}">💬 ${esc(m.autor)}: ${esc(m.texto)}</div>`).join("")}
       </div>`).join("")}</div>`;
   }).join("");
-  document.querySelectorAll(".tj").forEach((el) => el.addEventListener("dragstart", (ev) => ev.dataTransfer.setData("text/plain", el.dataset.id)));
+  document.querySelectorAll(".tj").forEach((el) => {
+    el.addEventListener("dragstart", (ev) => { el.dataset.arrastrada = "1"; ev.dataTransfer.setData("text/plain", el.dataset.id); });
+    el.addEventListener("dragend", () => setTimeout(() => { delete el.dataset.arrastrada; }, 150));
+    el.addEventListener("click", () => {
+      if (el.dataset.arrastrada || !(YO && YO.rol === "aprobador")) return;
+      const t = TARJETAS.find((x) => x.id === Number(el.dataset.id)); if (t) editarTarjeta(t);
+    });
+  });
   document.querySelectorAll(".col").forEach((col) => {
     col.addEventListener("dragover", (ev) => { ev.preventDefault(); col.classList.add("sobre"); });
     col.addEventListener("dragleave", () => col.classList.remove("sobre"));
@@ -608,12 +621,7 @@ function condicion(t) {
 async function cargarPrioridad() {
   $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
   $("#p-nuevo").classList.toggle("oculto", !(YO && YO.rol === "aprobador"));
-  $("#p-recetas").innerHTML = Object.keys(RECETA || {}).sort().map((c) => `<option value="${esc(c)}">`).join("");
-  if (!BENEF.length) {
-    try { BENEF = await rpc("pag_beneficiarios"); } catch (e) { BENEF = []; }
-    $("#p-quienes").innerHTML = BENEF.map((b) => `<option value="${esc(b.nombre)}" label="${esc(b.rut)}${b.tipo === "E" ? " · trabajador" : ""}">`).join("");
-    $("#p-ruts").innerHTML = BENEF.map((b) => `<option value="${esc(b.rut)}" label="${esc(b.nombre)}">`).join("");
-  }
+  await cargarBenef();
   try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
@@ -622,8 +630,8 @@ function formLimpiar() {
   $("#p-docs").innerHTML = ""; $("#p-docs-total").textContent = ""; $("#p-receta-hint").textContent = "";
   $("#p-submit").textContent = "Crear pago";
 }
-$("#p-nuevo").addEventListener("click", () => { const o = $("#p-form").classList.contains("oculto"); formLimpiar(); $("#p-form").classList.toggle("oculto", !o); });
-$("#p-cerrar").addEventListener("click", () => { formLimpiar(); $("#p-form").classList.add("oculto"); });
+$("#p-nuevo").addEventListener("click", () => { formLimpiar(); $("#p-dialogo").showModal(); });
+$("#p-cerrar").addEventListener("click", () => { $("#p-dialogo").close(); formLimpiar(); });
 function docAgregar(d) {
   const tr = document.createElement("tr");
   tr.innerHTML = `<td><select data-tipo>${["DIN", "Factura", "GUIA", "Boleta", "Otro"].map((x) => `<option${d && d.tipo === x ? " selected" : ""}>${x}</option>`).join("")}</select></td>
@@ -642,8 +650,7 @@ function editarTarjeta(t) {
   const b = BENEF.find((x) => norm(x.rut) === norm(t.proveedor_rut) || norm(x.nombre) === norm(t.a_quien));
   $("#p-receta-hint").textContent = b && b.recetas ? `Le hemos pagado así: ${b.recetas}` : "";
   $("#p-submit").textContent = "Guardar cambios";
-  f.classList.remove("oculto");
-  f.scrollIntoView({ behavior: "smooth", block: "center" });
+  $("#p-dialogo").showModal();
 }
 $("#p-form").elements["a_quien"].addEventListener("input", (ev) => {
   const b = BENEF.find((x) => norm(x.nombre) === norm(ev.target.value));
@@ -684,11 +691,18 @@ $("#p-form").addEventListener("submit", async (ev) => {
   try {
     const editando = !!p.id;
     const id = await rpc("pag_tarjeta_guardar", { p });
-    ev.target.classList.add("oculto"); formLimpiar();
+    $("#p-dialogo").close(); formLimpiar();
     aviso(editando ? `Pago #${id} actualizado.` : `Pago #${id} creado. Cuando lo transfieras, el movimiento del banco se amarra solo.`, "ok");
     cargarPrioridad();
   } catch (e) { aviso(e.message, "error"); }
 });
+async function cargarBenef() {
+  $("#p-recetas").innerHTML = Object.keys(RECETA || {}).sort().map((c) => `<option value="${esc(c)}">`).join("");
+  if (BENEF.length) return;
+  try { BENEF = await rpc("pag_beneficiarios"); } catch (e) { BENEF = []; }
+  $("#p-quienes").innerHTML = BENEF.map((b) => `<option value="${esc(b.nombre)}" label="${esc(b.rut)}${b.tipo === "E" ? " · trabajador" : ""}">`).join("");
+  $("#p-ruts").innerHTML = BENEF.map((b) => `<option value="${esc(b.rut)}" label="${esc(b.nombre)}">`).join("");
+}
 function enDias(f, d) { const x = new Date(f + "T12:00:00"); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }
 function pintarPrioridad() {
   const q = $("#p-buscar").value.trim().toLowerCase().replace(/\./g, ""), hoy = hoyISO(), rec = $("#p-rec").value;
