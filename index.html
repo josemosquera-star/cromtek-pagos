@@ -170,12 +170,18 @@
         <label>Prioridad <select name="prioridad"><option value="autorizacion">En autorización</option><option value="P1">P1 · hay que pagar</option><option value="P2">P2 · pagar pronto</option><option value="P3" selected>P3 · dentro del plazo</option><option value="apartado">PO · dejar apartado</option></select></label>
         <label>Se paga el <input name="vence" type="date"></label>
         <label>Banco de salida <select name="banco"><option value="">—</option><option>Chile</option><option>BCI</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
-        <label>Receta <input name="receta" list="p-recetas" placeholder="factura_nacional, tesoreria_internacion…"></label>
+        <label>Receta <input name="receta" list="p-recetas" placeholder="factura_nacional, tesoreria_internacion…"><small id="p-receta-hint" class="sub"></small></label>
         <datalist id="p-recetas"></datalist>
         <label>Documento <select name="documento_tipo"><option value="">—</option><option value="factura">Factura</option><option value="DIN">DIN</option><option value="boleta">Boleta</option><option value="honorarios">Honorarios</option><option value="otro">Otro</option></select></label>
         <label>N.º documento <input name="documento_numero"></label>
         <label>PO <input name="po"></label>
         <label>Nota <input name="nota" placeholder="para reconocerlo cuando llegue al banco"></label>
+        <div style="grid-column:1/-1">
+          <div class="seccion">Documentos de la transferencia <span class="sub">— una línea por DIN, factura o guía. Para DHL, FedEx y Camaggi una transferencia paga varios documentos; el monto se suma solo.</span></div>
+          <div class="tabla"><table><thead><tr><th>Tipo</th><th>N.º</th><th class="num">Monto $</th><th></th></tr></thead><tbody id="p-docs"></tbody></table></div>
+          <button type="button" class="b" id="p-doc-add">Agregar documento</button>
+          <span id="p-docs-total" class="sub"></span>
+        </div>
         <label>&nbsp;<button class="b primario" type="submit">Crear pago</button></label>
       </form>
       <div class="kanban prio" id="p-kanban"></div>
@@ -608,11 +614,32 @@ async function cargarPrioridad() {
   try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
-$("#p-nuevo").addEventListener("click", () => { $("#p-form").reset(); $("#p-form").classList.toggle("oculto"); });
+$("#p-nuevo").addEventListener("click", () => { $("#p-form").reset(); $("#p-docs").innerHTML = ""; $("#p-docs-total").textContent = ""; $("#p-receta-hint").textContent = ""; $("#p-form").classList.toggle("oculto"); });
 $("#p-form").elements["a_quien"].addEventListener("input", (ev) => {
   const b = BENEF.find((x) => norm(x.nombre) === norm(ev.target.value));
-  if (b) $("#p-form").elements["proveedor_rut"].value = b.rut;
+  if (!b) return;
+  const f = $("#p-form");
+  f.elements["proveedor_rut"].value = b.rut;
+  if (b.receta && !f.elements["receta"].value.trim()) f.elements["receta"].value = b.receta;
+  $("#p-receta-hint").textContent = b.recetas ? `Le hemos pagado así: ${b.recetas}` : "Nunca le hemos pagado: elige la receta.";
 });
+// documentos de la transferencia (como los subelementos del Monday de pagos)
+function docsPintar() {
+  const t = $("#p-docs");
+  if (!t.children.length) t.innerHTML = "";
+  const total = [...t.querySelectorAll("[data-monto]")].reduce((a, i) => a + Number(i.value || 0), 0);
+  $("#p-docs-total").textContent = total ? `Suma de los documentos: ${pesos(total)}` : "";
+  if (total) $("#p-form").elements["monto"].value = total;
+}
+$("#p-doc-add").addEventListener("click", () => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><select data-tipo><option>DIN</option><option>Factura</option><option>GUIA</option><option>Boleta</option><option>Otro</option></select></td>
+    <td><input data-numero placeholder="239235485"></td><td class="num"><input data-monto type="number" min="0" style="width:9rem"></td>
+    <td><button type="button" class="b" data-quitar>Quitar</button></td>`;
+  $("#p-docs").appendChild(tr); docsPintar();
+});
+$("#p-docs").addEventListener("input", docsPintar);
+$("#p-docs").addEventListener("click", (ev) => { if (ev.target.closest("[data-quitar]")) { ev.target.closest("tr").remove(); docsPintar(); } });
 $("#p-form").elements["proveedor_rut"].addEventListener("input", (ev) => {
   const b = BENEF.find((x) => norm(x.rut) === norm(ev.target.value));
   if (b && !$("#p-form").elements["a_quien"].value.trim()) $("#p-form").elements["a_quien"].value = b.nombre;
@@ -621,6 +648,15 @@ $("#p-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const p = { origen: "manual" };
   new FormData(ev.target).forEach((v, k) => { if (String(v).trim() !== "") p[k] = String(v).trim(); });
+  const docs = [...$("#p-docs").querySelectorAll("tr")].map((tr) => ({
+    tipo: tr.querySelector("[data-tipo]").value,
+    numero: tr.querySelector("[data-numero]").value.trim(),
+    monto: Number(tr.querySelector("[data-monto]").value || 0),
+  })).filter((d) => d.numero || d.monto);
+  if (docs.length) {
+    p.docs = docs;
+    if (!p.documento_numero) { p.documento_tipo = docs[0].tipo; p.documento_numero = docs.map((d) => d.numero).filter(Boolean).join(" · "); }
+  }
   try {
     const id = await rpc("pag_tarjeta_guardar", { p });
     ev.target.classList.add("oculto");
@@ -652,6 +688,7 @@ function pintarPrioridad() {
         ${condTag(t)}
         <div class="t3"><span class="${t.vence && t.vence < hoy ? "vencida" : ""}">${t.vence ? "vence " + fecha(t.vence) : "sin fecha"}</span>
           <b>${t.moneda && t.moneda !== "CLP" && t.monto_divisa ? esc(t.moneda) + " " + Number(t.monto_divisa).toLocaleString("es-CL") : pesos(t.monto)}</b></div>
+        ${(t.datos && t.datos.docs || []).length ? `<div class="t2">${t.datos.docs.map((d) => `${esc(d.tipo)} ${esc(d.numero)}${d.monto ? " " + pesos(d.monto) : ""}`).join(" · ")}</div>` : ""}
         ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
       </div>`).join("")}
       ${fuera.length ? `<div class="t2">Más adelante: ${fuera.length} · ${pesos(suma(fuera))}</div>` : ""}</div>`;
