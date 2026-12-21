@@ -68,8 +68,10 @@
   #entrar h1 { margin: 0; font-size: 20px; }
   .oculto { display: none !important; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--suave); }
-  .kanban { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
-  .col, .pcol { background: #eef1f5; border-radius: var(--radio); padding: 10px; min-height: 200px; }
+  .kanban { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; align-items: stretch; }
+  .col, .pcol { background: #eef1f5; border-radius: var(--radio); padding: 10px; min-height: 200px; max-height: calc(100vh - 170px); overflow-y: auto; }
+  .col h3, .pcol h3 { position: sticky; top: -10px; background: #eef1f5; padding: 4px 0; z-index: 1; }
+  .pcol.p1 h3 { background: #fbecec; } .pcol.p2 h3 { background: #fff4dc; }
   .col.sobre { outline: 2px dashed var(--acento); }
   .col h3, .pcol h3 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; color: var(--suave); }
   .col h3 b, .pcol h3 b { color: var(--tinta); }
@@ -161,6 +163,7 @@
         <button class="b primario oculto" id="p-nuevo">Nuevo pago</button>
       </div>
       <form class="form-rec oculto" id="p-form">
+        <input type="hidden" name="id">
         <label>Qué se paga <input name="titulo" required placeholder="Factura 123 Proveedor X"></label>
         <label>A quién <input name="a_quien" list="p-quienes" autocomplete="off" required></label>
         <datalist id="p-quienes"></datalist>
@@ -182,7 +185,7 @@
           <button type="button" class="b" id="p-doc-add">Agregar documento</button>
           <span id="p-docs-total" class="sub"></span>
         </div>
-        <label>&nbsp;<button class="b primario" type="submit">Crear pago</button></label>
+        <label>&nbsp;<button class="b primario" type="submit" id="p-submit">Crear pago</button> <button class="b" type="button" id="p-cerrar">Cerrar</button></label>
       </form>
       <div class="kanban prio" id="p-kanban"></div>
     </section>
@@ -614,7 +617,34 @@ async function cargarPrioridad() {
   try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
-$("#p-nuevo").addEventListener("click", () => { $("#p-form").reset(); $("#p-docs").innerHTML = ""; $("#p-docs-total").textContent = ""; $("#p-receta-hint").textContent = ""; $("#p-form").classList.toggle("oculto"); });
+function formLimpiar() {
+  const f = $("#p-form"); f.reset(); f.elements["id"].value = "";
+  $("#p-docs").innerHTML = ""; $("#p-docs-total").textContent = ""; $("#p-receta-hint").textContent = "";
+  $("#p-submit").textContent = "Crear pago";
+}
+$("#p-nuevo").addEventListener("click", () => { const o = $("#p-form").classList.contains("oculto"); formLimpiar(); $("#p-form").classList.toggle("oculto", !o); });
+$("#p-cerrar").addEventListener("click", () => { formLimpiar(); $("#p-form").classList.add("oculto"); });
+function docAgregar(d) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><select data-tipo>${["DIN", "Factura", "GUIA", "Boleta", "Otro"].map((x) => `<option${d && d.tipo === x ? " selected" : ""}>${x}</option>`).join("")}</select></td>
+    <td><input data-numero placeholder="239235485" value="${d ? esc(d.numero || "") : ""}"></td>
+    <td class="num"><input data-monto type="number" min="0" style="width:9rem" value="${d && d.monto ? d.monto : ""}"></td>
+    <td><button type="button" class="b" data-quitar>Quitar</button></td>`;
+  $("#p-docs").appendChild(tr);
+}
+function editarTarjeta(t) {
+  formLimpiar();
+  const f = $("#p-form");
+  ["id", "titulo", "a_quien", "proveedor_rut", "monto", "prioridad", "vence", "banco", "receta", "documento_tipo", "documento_numero", "po", "nota"]
+    .forEach((k) => { if (f.elements[k]) f.elements[k].value = t[k] == null ? "" : String(t[k]); });
+  ((t.datos && t.datos.docs) || []).forEach(docAgregar);
+  docsPintar();
+  const b = BENEF.find((x) => norm(x.rut) === norm(t.proveedor_rut) || norm(x.nombre) === norm(t.a_quien));
+  $("#p-receta-hint").textContent = b && b.recetas ? `Le hemos pagado así: ${b.recetas}` : "";
+  $("#p-submit").textContent = "Guardar cambios";
+  f.classList.remove("oculto");
+  f.scrollIntoView({ behavior: "smooth", block: "center" });
+}
 $("#p-form").elements["a_quien"].addEventListener("input", (ev) => {
   const b = BENEF.find((x) => norm(x.nombre) === norm(ev.target.value));
   if (!b) return;
@@ -631,13 +661,7 @@ function docsPintar() {
   $("#p-docs-total").textContent = total ? `Suma de los documentos: ${pesos(total)}` : "";
   if (total) $("#p-form").elements["monto"].value = total;
 }
-$("#p-doc-add").addEventListener("click", () => {
-  const tr = document.createElement("tr");
-  tr.innerHTML = `<td><select data-tipo><option>DIN</option><option>Factura</option><option>GUIA</option><option>Boleta</option><option>Otro</option></select></td>
-    <td><input data-numero placeholder="239235485"></td><td class="num"><input data-monto type="number" min="0" style="width:9rem"></td>
-    <td><button type="button" class="b" data-quitar>Quitar</button></td>`;
-  $("#p-docs").appendChild(tr); docsPintar();
-});
+$("#p-doc-add").addEventListener("click", () => { docAgregar(null); docsPintar(); });
 $("#p-docs").addEventListener("input", docsPintar);
 $("#p-docs").addEventListener("click", (ev) => { if (ev.target.closest("[data-quitar]")) { ev.target.closest("tr").remove(); docsPintar(); } });
 $("#p-form").elements["proveedor_rut"].addEventListener("input", (ev) => {
@@ -658,9 +682,10 @@ $("#p-form").addEventListener("submit", async (ev) => {
     if (!p.documento_numero) { p.documento_tipo = docs[0].tipo; p.documento_numero = docs.map((d) => d.numero).filter(Boolean).join(" · "); }
   }
   try {
+    const editando = !!p.id;
     const id = await rpc("pag_tarjeta_guardar", { p });
-    ev.target.classList.add("oculto");
-    aviso(`Pago #${id} creado. Cuando lo transfieras, el movimiento del banco se amarra solo.`, "ok");
+    ev.target.classList.add("oculto"); formLimpiar();
+    aviso(editando ? `Pago #${id} actualizado.` : `Pago #${id} creado. Cuando lo transfieras, el movimiento del banco se amarra solo.`, "ok");
     cargarPrioridad();
   } catch (e) { aviso(e.message, "error"); }
 });
@@ -693,7 +718,14 @@ function pintarPrioridad() {
       </div>`).join("")}
       ${fuera.length ? `<div class="t2">Más adelante: ${fuera.length} · ${pesos(suma(fuera))}</div>` : ""}</div>`;
   }).join("");
-  document.querySelectorAll(".ptj").forEach((el) => el.addEventListener("dragstart", (ev) => ev.dataTransfer.setData("text/plain", el.dataset.id)));
+  document.querySelectorAll(".ptj").forEach((el) => {
+    el.addEventListener("dragstart", (ev) => { el.dataset.arrastrada = "1"; ev.dataTransfer.setData("text/plain", el.dataset.id); });
+    el.addEventListener("dragend", () => setTimeout(() => { delete el.dataset.arrastrada; }, 150));
+    el.addEventListener("click", () => {
+      if (el.dataset.arrastrada || !(YO && YO.rol === "aprobador")) return;
+      const t = PTARJ.find((x) => x.id === Number(el.dataset.id)); if (t) editarTarjeta(t);
+    });
+  });
   document.querySelectorAll(".pcol").forEach((col) => {
     col.addEventListener("dragover", (ev) => { ev.preventDefault(); col.classList.add("sobre"); });
     col.addEventListener("dragleave", () => col.classList.remove("sobre"));
