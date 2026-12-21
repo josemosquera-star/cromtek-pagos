@@ -281,6 +281,7 @@
           <button type="button" class="b" id="p-doc-add">Agregar documento</button>
           <span id="p-docs-total" class="sub"></span>
         </div>
+        <div style="grid-column:1/-1" id="p-error" class="sub"></div>
         <label>&nbsp;<button class="b primario" type="submit" id="p-submit">Crear pago</button> <button class="b" type="button" id="p-cerrar">Cerrar</button></label>
       </form>
   </dialog>
@@ -628,7 +629,7 @@ async function cargarPrioridad() {
 function formLimpiar() {
   const f = $("#p-form"); f.reset(); f.elements["id"].value = "";
   $("#p-docs").innerHTML = ""; $("#p-docs-total").textContent = ""; $("#p-receta-hint").textContent = "";
-  $("#p-submit").textContent = "Crear pago";
+  $("#p-submit").textContent = "Crear pago"; $("#p-error").textContent = "";
 }
 $("#p-nuevo").addEventListener("click", () => { formLimpiar(); $("#p-dialogo").showModal(); });
 $("#p-cerrar").addEventListener("click", () => { $("#p-dialogo").close(); formLimpiar(); });
@@ -694,7 +695,7 @@ $("#p-form").addEventListener("submit", async (ev) => {
     $("#p-dialogo").close(); formLimpiar();
     aviso(editando ? `Pago #${id} actualizado.` : `Pago #${id} creado. Cuando lo transfieras, el movimiento del banco se amarra solo.`, "ok");
     cargarPrioridad();
-  } catch (e) { aviso(e.message, "error"); }
+  } catch (e) { $("#p-error").textContent = e.message; $("#p-error").style.color = "var(--rojo)"; aviso(e.message, "error"); }
 });
 async function cargarBenef() {
   $("#p-recetas").innerHTML = Object.keys(RECETA || {}).sort().map((c) => `<option value="${esc(c)}">`).join("");
