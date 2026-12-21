@@ -58,3 +58,6 @@ Si el script avisa un posible duplicado, no se repite con `--ignorar` sin antes 
 ## Monday de pagos (dado de baja el 19-12-2026)
 
 Ya no se usa. Lo que servía quedó aquí: las filas activas son tarjetas (columna `monday_item`), los comentarios de las filas están en `pagos.monday_notas` (`pag_monday_notas`) y se ven en cada tarjeta, y la exportación completa de 1.712 filas al 13-12 está en la carpeta PAGOS de Drive (`monday_pagos_legado_2026-12-13.json`, no en este repositorio).
+
+## Comex: prescritos (21-12-2026)
+Las líneas de las cuentas 28 y 87 **sin proveedor** (cierres y aperturas anuales, «Desglose apertura de cuenta 2020») no pertenecen a ningún documento y se anulan entre sí: el total de la cuenta en Laudus está bien. La pestaña Comex las deja fuera si no tienen documento o son anteriores a 2024, y las lista en `prescritos`. Las líneas sin documento anteriores a 2024 tampoco se mezclan con las nuevas del mismo proveedor (un anticipo nuevo sin PO ya no aparece «desde 2020»).
