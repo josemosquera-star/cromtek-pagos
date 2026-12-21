@@ -66,9 +66,8 @@ Cada regla salió de un error real; entre paréntesis, el caso.
 4. Si el mismo error se repite dos veces, se para: se corrige a mano en la pantalla de Laudus y se lee cómo quedó (`--leer`) antes de volver a intentar por la API (DIN SI Analytics).
 5. Antes de crear algo, revisar que nadie lo haya creado ya (Alyson ingresó las FP 136 y 137 de Google mientras nosotros probábamos).
 
-### Lecturas por la API
-- Todo `/list` con paginación lleva `orderBy` (Laudus lo exige desde dic-2026).
-- No pedir campos que la lista no acepta (`DTE.trackId`): se leen del documento completo.
+### La API de Laudus
+Todo lo técnico de la API (campos, `orderBy`, errores 422 y sus causas) está en un solo lugar: `LAUDUS API.md`, en la carpeta privada PAGOS de Drive, junto con `LEEME.md` (el punto de partida de cada sesión del asistente) y la tabla `pagos.recetas` (cada receta con su precedente).
 
 ### Fechas, períodos y tipo de cambio
 - Laudus no tiene paridad los fines de semana: un documento con fecha de sábado o domingo va con fecha del viernes.
