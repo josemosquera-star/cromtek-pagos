@@ -482,7 +482,7 @@ async function cargarPropuestas() {
           <tbody>${lineas.map((l) => `<tr>
             <td>${esc(l.cuenta)}</td><td class="num">${l.debe ? pesos(l.debe) : ""}</td><td class="num">${l.haber ? pesos(l.haber) : ""}</td>
             <td>${esc(l.glosa)}</td><td>${esc(l.documento || "")}</td><td>${esc(l.relacionado ? l.relacionado.nombre || l.relacionado.id : "")}</td>
-            <td>${l.moneda ? esc(`${l.moneda} ${Number(l.original).toLocaleString("es-CL")} × ${Number(l.tc).toLocaleString("es-CL")}`) : ""}</td></tr>`).join("")}</tbody>
+            <td>${l.moneda && l.moneda !== "CLP" ? esc(`${l.moneda} ${Number(l.original).toLocaleString("es-CL")}` + (l.tc ? ` × ${Number(l.tc).toLocaleString("es-CL")}` : "")) : ""}</td></tr>`).join("")}</tbody>
         </table>
         <div class="mono" style="padding:8px 16px">huella ${esc((p.huella || "").slice(0, 16))}…</div>
       </div>`;
