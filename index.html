@@ -763,6 +763,21 @@ $("#p-buscar").addEventListener("input", pintarPrioridad);
 $("#p-rec").addEventListener("change", pintarPrioridad);
 $("#p-recargar").addEventListener("click", cargarPrioridad);
 
+// al arrastrar cerca de un borde, el tablero se mueve solo (6 columnas no caben en pantalla)
+document.addEventListener("dragover", (ev) => {
+  const k = ev.target.closest && (ev.target.closest(".kanban") || (ev.target.closest(".pcol, .col") || {}).parentElement);
+  if (!k || !k.classList || !k.classList.contains("kanban")) return;
+  const r = k.getBoundingClientRect();
+  if (ev.clientX > r.right - 70) k.scrollLeft += 25;
+  else if (ev.clientX < r.left + 70) k.scrollLeft -= 25;
+  const col = ev.target.closest(".pcol, .col");
+  if (col) {
+    const c = col.getBoundingClientRect();
+    if (ev.clientY > c.bottom - 50) col.scrollTop += 25;
+    else if (ev.clientY < c.top + 60) col.scrollTop -= 25;
+  }
+});
+
 // ---------- historial ----------
 let HIST = [];
 async function cargarHistorial() {
