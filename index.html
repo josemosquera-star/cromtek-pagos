@@ -162,11 +162,11 @@
       </div>
       <form class="form-rec oculto" id="p-form">
         <label>Qué se paga <input name="titulo" required placeholder="Factura 123 Proveedor X"></label>
-        <label>A quién <input name="a_quien" required></label>
-        <label>RUT <input name="proveedor_rut" placeholder="76.123.456-7"></label>
+        <label>A quién <input name="a_quien" list="p-quienes" autocomplete="off" required></label>
+        <datalist id="p-quienes"></datalist>
+        <label>RUT <input name="proveedor_rut" list="p-ruts" autocomplete="off" placeholder="76.123.456-7"></label>
+        <datalist id="p-ruts"></datalist>
         <label>Monto $ <input name="monto" type="number" min="1" required></label>
-        <label>Moneda <select name="moneda"><option>CLP</option><option>US$</option><option>EURO</option><option>UF</option></select></label>
-        <label>Monto en divisa <input name="monto_divisa" type="number" step="0.01" placeholder="solo si no es CLP"></label>
         <label>Prioridad <select name="prioridad"><option value="autorizacion">En autorización</option><option value="P1">P1 · hay que pagar</option><option value="P2">P2 · pagar pronto</option><option value="P3" selected>P3 · dentro del plazo</option><option value="apartado">PO · dejar apartado</option></select></label>
         <label>Se paga el <input name="vence" type="date"></label>
         <label>Banco de salida <select name="banco"><option value="">—</option><option>Chile</option><option>BCI</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
@@ -590,7 +590,8 @@ $("#t-recargar").addEventListener("click", cargarTablero);
 const PCOLS = [["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
   ["P3", "P3 · Dentro del plazo", ""], ["apartado", "PO · Dejar apartado", ""], ["", "Recurrentes", ""]];
 const ETAPA = { llego: "llegó", receta: "receta lista", aprobado: "aprobado" };
-let PTARJ = [], PCOND = [];
+let PTARJ = [], PCOND = [], BENEF = [];
+const norm = (s) => (s || "").toString().trim().toUpperCase().replace(/\./g, "");
 function condicion(t) {
   const r = (t.proveedor_rut || "").toUpperCase().replace(/\./g, ""), n = (t.a_quien || "").trim().toLowerCase();
   return PCOND.find((c) => r && c.rut === r) || PCOND.find((c) => n && c.nombre.trim().toLowerCase() === n);
@@ -599,10 +600,23 @@ async function cargarPrioridad() {
   $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
   $("#p-nuevo").classList.toggle("oculto", !(YO && YO.rol === "aprobador"));
   $("#p-recetas").innerHTML = Object.keys(RECETA || {}).sort().map((c) => `<option value="${esc(c)}">`).join("");
+  if (!BENEF.length) {
+    try { BENEF = await rpc("pag_beneficiarios"); } catch (e) { BENEF = []; }
+    $("#p-quienes").innerHTML = BENEF.map((b) => `<option value="${esc(b.nombre)}" label="${esc(b.rut)}${b.tipo === "E" ? " · trabajador" : ""}">`).join("");
+    $("#p-ruts").innerHTML = BENEF.map((b) => `<option value="${esc(b.rut)}" label="${esc(b.nombre)}">`).join("");
+  }
   try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 $("#p-nuevo").addEventListener("click", () => { $("#p-form").reset(); $("#p-form").classList.toggle("oculto"); });
+$("#p-form").elements["a_quien"].addEventListener("input", (ev) => {
+  const b = BENEF.find((x) => norm(x.nombre) === norm(ev.target.value));
+  if (b) $("#p-form").elements["proveedor_rut"].value = b.rut;
+});
+$("#p-form").elements["proveedor_rut"].addEventListener("input", (ev) => {
+  const b = BENEF.find((x) => norm(x.rut) === norm(ev.target.value));
+  if (b && !$("#p-form").elements["a_quien"].value.trim()) $("#p-form").elements["a_quien"].value = b.nombre;
+});
 $("#p-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const p = { origen: "manual" };
