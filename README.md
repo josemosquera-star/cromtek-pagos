@@ -55,6 +55,39 @@ Antes de pasar un lote, el asistente:
 
 Si el script avisa un posible duplicado, no se repite con `--ignorar` sin antes mirar el comprobante que nombra.
 
+## Protocolo para escribir en Laudus (reescrito el 21-12-2026 con Alyson)
+
+Cada regla salió de un error real; entre paréntesis, el caso.
+
+### Antes de escribir un script nuevo o un tipo de documento nuevo
+1. **Primero se lee uno igual hecho por Alyson o Felipe** (GET por la API, con un script de solo lectura) y se copia su estructura campo por campo: moneda, paridad, decimales, totales, período, RUT. Nada de deducir el formato del swagger (facturas propias de Google: 5 rechazos por no mirar antes la FP 134 de Alyson).
+2. **Borrador siempre**: el script muestra qué va a escribir y no escribe sin `--escribir` y PASA. Un intento, sin reintentos; si Laudus rechaza, guarda en `rechazos\` exactamente lo enviado.
+3. **Relee** lo escrito y lo compara con lo propuesto.
+4. Si el mismo error se repite dos veces, se para: se corrige a mano en la pantalla de Laudus y se lee cómo quedó (`--leer`) antes de volver a intentar por la API (DIN SI Analytics).
+5. Antes de crear algo, revisar que nadie lo haya creado ya (Alyson ingresó las FP 136 y 137 de Google mientras nosotros probábamos).
+
+### Lecturas por la API
+- Todo `/list` con paginación lleva `orderBy` (Laudus lo exige desde dic-2026).
+- No pedir campos que la lista no acepta (`DTE.trackId`): se leen del documento completo.
+
+### Fechas, períodos y tipo de cambio
+- Laudus no tiene paridad los fines de semana: un documento con fecha de sábado o domingo va con fecha del viernes.
+- **DIN: el tipo de cambio es el aduanero** = observado del último día hábil del mes anterior (DIN de noviembre en EUR → 29-10, 1.093,25).
+- La DIN va en la moneda de la factura del proveedor (SI Analytics se facturó en EUR y quedó en US$).
+- Mostrar siempre a qué mes contable va cada propuesta.
+
+### Líneas de un comprobante
+- **RUT**: el campo es `relacionado: {id, tipo, nombre}` (con `relacion` el script lo ignoraba y quedaron sin RUT la 12, 481, 482 y 86 de Consorcio y la 432 de Shimadzu). Llevan RUT y documento todas las líneas de cuentas con auxiliar: 12 clientes, 86 proveedores nacionales, 87 extranjeros, 28 anticipos, 26 fondos por rendir, 24 anticipos de sueldo, 352 honorarios, 481/482 y demás de factoring, 432 y demás líneas de crédito USD (con el proveedor que se pagó). La base rechaza `relacion`.
+- **Cuentas de resultado (228, 216, 411, 401, 413…): sin documento y sin relacionado.** Con el documento de la DIN y el proveedor, Laudus suma esa línea al «Cancelado» de la factura como si fueran dólares (Beijing Grinder DIN 4030133070: saldo US$ 1.208.682; se limpiaron 23 comprobantes). La base lo rechaza en la 228.
+- **87: una sola línea por DIN**, al valor de la DIN en pesos y con el monto completo en divisa. Nada de línea «Dif. cambio» en la 87: deja centavos pendientes (APERA 239280048, US$ 0,08). La diferencia va entera a la 228.
+- **28: una línea por PO**, al valor del anticipo en pesos, con el monto completo en divisa, el n.º de PO como documento y el proveedor.
+- Nada de montos negativos. Si un cobro tiene diferencia (confirming, redondeo), son **dos cobros positivos** a la misma factura: el del banco y uno «Otros» con la cuenta de la diferencia (Alyson n.º 61.024; ISP, Gleisa, Gonzalo).
+- Precedente primero: cada receta nombra el comprobante de Felipe o Alyson que copia.
+
+### Después de escribir
+- `python pagos_cruce_cartola.py` para que la cartola tome lo nuevo.
+- Avanzar y cerrar las tarjetas que correspondan.
+
 ## Monday de pagos (dado de baja el 19-12-2026)
 
 Ya no se usa. Lo que servía quedó aquí: las filas activas son tarjetas (columna `monday_item`), los comentarios de las filas están en `pagos.monday_notas` (`pag_monday_notas`) y se ven en cada tarjeta, y la exportación completa de 1.712 filas al 13-12 está en la carpeta PAGOS de Drive (`monday_pagos_legado_2026-12-13.json`, no en este repositorio).
