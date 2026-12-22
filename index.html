@@ -609,6 +609,9 @@ function pintarPersonal() {
     let [txt, k] = EST_PER[p.estado] || [p.estado, ""];
     if (p.estado === "devuelve_en_cuotas" && p.cuotas_veces)
       txt = `${p.cuotas_veces} cuotas de ${pesos(p.cuota_monto)}: mirar el correo antes de tratarlo como préstamo`;
+    // la causa la averiguó una persona: dice por qué existe el saldo, no qué forma tiene.
+    // Donde está escrita manda, porque el automático solo puede describir el síntoma.
+    if (p.causa) txt = p.causa;
     if (p.estado === "por_rendir" && p.dias != null && p.dias <= 15)
       k = "";
     const ojo = p.tiene_prueba ? '<span class="chip falta">comprobante de prueba</span>' : "";
