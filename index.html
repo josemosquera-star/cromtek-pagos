@@ -239,7 +239,7 @@
           <option value="regularizar">Solo lo que hay que regularizar</option>
           <option value="acreedor_en_activo">Saldo a favor del trabajador</option>
           <option value="cuotas_sin_prestamo">Cuotas sin el préstamo cargado</option>
-          <option value="prestamo_mal_puesto">Préstamo puesto en fondos por rendir</option>
+          <option value="devuelve_en_cuotas">Lo está devolviendo en cuotas</option>
           <option value="arrastre_antiguo">Arrastres de más de 90 días</option>
           <option value="por_rendir">Pendientes de rendir</option>
           <option value="prestamo_vigente">Préstamos vigentes</option>
@@ -546,14 +546,14 @@ let PERSONAL = null;
 const EST_PER = {
   acreedor_en_activo:      ["Saldo a favor del trabajador: falta cargar el fondo que se le entregó", "falta"],
   cuotas_sin_prestamo:     ["Se le están descontando cuotas de un préstamo que nunca se cargó", "falta"],
-  prestamo_mal_puesto:     ["Es un préstamo, no un fondo por rendir: va en la cuenta 25", "falta"],
+  devuelve_en_cuotas:      ["Lo está devolviendo en cuotas: mirar el correo antes de tratarlo como préstamo", "falta"],
   arrastre_antiguo:        ["Arrastre: hay un cargo sin su rendición hace más de 90 días", "falta"],
   por_rendir:              ["Pendiente de rendir", ""],
   prestamo_vigente:        ["Préstamo vigente", ""],
   anticipo_sueldo_vigente: ["Anticipo de sueldo por descontar", ""],
   cuadrado:                ["Cuadrado", ""],
 };
-const REGULARIZAR = ["acreedor_en_activo", "cuotas_sin_prestamo", "prestamo_mal_puesto", "arrastre_antiguo"];
+const REGULARIZAR = ["acreedor_en_activo", "cuotas_sin_prestamo", "devuelve_en_cuotas", "arrastre_antiguo"];
 
 async function cargarPersonal() {
   $("#pe-filas").innerHTML = '<tr><td colspan="7" class="vacio">Cargando…</td></tr>';
@@ -610,7 +610,7 @@ function pintarPersonal() {
         <td>${esc(p.persona)}</td><td class="mono">${p.cuenta}</td>
         <td class="num">${pesos(p.abonado)}</td><td class="num">${pesos(p.rendido)}</td>
         <td class="num"><b>${pesos(p.saldo)}</b></td><td class="num">${p.dias == null ? "" : num(p.dias)}</td>
-        <td><span class="chip ${k}">${txt}</span>${ojo}${fut}</td></tr>
+        <td><span class="chip ${k}">${txt}</span>${ojo}${fut}${p.nota ? `<div class="t2">${esc(p.nota)}</div>` : ""}</td></tr>
       <tr id="${id}" class="oculto detalle"><td colspan="7">
         <table class="interna"><thead><tr><th>N°</th><th>Fecha</th><th>Documento</th><th>Glosa</th>
           <th class="num">Se le entregó</th><th class="num">Rindió / devolvió</th><th>Lo hizo</th></tr></thead>
