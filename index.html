@@ -217,12 +217,12 @@
       </div>
       <div class="seccion">DIN sin pagar · cuenta 87</div>
       <div class="tabla"><table>
-        <thead><tr><th>DIN</th><th>Proveedor</th><th>Desde</th><th class="num">Días</th><th>PO (Embarques)</th>
+        <thead><tr><th>DIN</th><th>Proveedor</th><th>Desde</th><th class="num">Días del saldo</th><th>PO (Embarques)</th>
           <th class="num">Saldo $</th><th class="num">Saldo divisa</th><th>Qué hacer</th></tr></thead>
         <tbody id="x-dins"></tbody></table></div>
       <div class="seccion">Anticipos sin DIN · cuenta 28</div>
       <div class="tabla"><table>
-        <thead><tr><th>PO</th><th>Proveedor</th><th>Pagado</th><th class="num">Días</th><th class="num">Saldo $</th>
+        <thead><tr><th>PO</th><th>Proveedor</th><th>Pagado</th><th class="num">Días del saldo</th><th class="num">Saldo $</th>
           <th class="num">Saldo divisa</th><th>DIN</th><th>Estado</th></tr></thead>
         <tbody id="x-ants"></tbody></table></div>
     </section>
@@ -252,7 +252,7 @@
       <div class="seccion">Con saldo · pincha una fila para ver sus movimientos</div>
       <div class="tabla"><table>
         <thead><tr><th>Trabajador</th><th>Cuenta</th><th class="num">Abonado</th><th class="num">Rindió / devolvió</th>
-          <th class="num">Saldo</th><th class="num">Días</th><th>Qué pasa</th></tr></thead>
+          <th class="num">Saldo</th><th class="num">Días del saldo</th><th>Qué pasa</th></tr></thead>
         <tbody id="pe-filas"></tbody></table></div>
       <div class="seccion">Cuadrados · no hay nada que hacer con ellos</div>
       <div class="tabla"><table>
@@ -547,6 +547,7 @@ const EST_PER = {
   acreedor_en_activo:      ["Saldo a favor del trabajador: falta cargar el fondo que se le entregó", "falta"],
   cuotas_sin_prestamo:     ["Se le están descontando cuotas de un préstamo que nunca se cargó", "falta"],
   devuelve_en_cuotas:      ["Lo está devolviendo en cuotas: mirar el correo antes de tratarlo como préstamo", "falta"],
+  // ese texto se completa abajo con cuántas cuotas y de cuánto, que es lo que lo hace creíble
   arrastre_antiguo:        ["Arrastre: hay un cargo sin su rendición hace más de 90 días", "falta"],
   por_rendir:              ["Pendiente de rendir", ""],
   prestamo_vigente:        ["Préstamo vigente", ""],
@@ -605,7 +606,11 @@ function pintarPersonal() {
     (!est || (est === "regularizar" ? REGULARIZAR.includes(p.estado) : p.estado === est)));
 
   $("#pe-filas").innerHTML = filas.length ? filas.map((p) => {
-    const [txt, k] = EST_PER[p.estado] || [p.estado, ""];
+    let [txt, k] = EST_PER[p.estado] || [p.estado, ""];
+    if (p.estado === "devuelve_en_cuotas" && p.cuotas_veces)
+      txt = `${p.cuotas_veces} cuotas de ${pesos(p.cuota_monto)}: mirar el correo antes de tratarlo como préstamo`;
+    if (p.estado === "por_rendir" && p.dias != null && p.dias <= 15)
+      k = "";
     const ojo = p.tiene_prueba ? '<span class="chip falta">comprobante de prueba</span>' : "";
     const fut = p.tiene_fecha_futura ? '<span class="chip falta">fecha futura</span>' : "";
     const id = `pe-${p.persona_id}-${p.cuenta}`;
