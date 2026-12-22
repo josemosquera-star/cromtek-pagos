@@ -95,6 +95,14 @@
   .tarjeta .nota { color: var(--suave); font-size: 12px; margin-top: 6px; }
   .form-rec { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px; margin-bottom: 14px; }
   .espera { background: var(--papel); border: 1px dashed var(--linea); border-radius: var(--radio); padding: 24px; color: var(--suave); }
+  tr.clic { cursor: pointer; }
+  tr.clic:hover { background: var(--papel); }
+  tr.detalle > td { background: var(--papel); padding: 0 0 0 18px; }
+  table.interna { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.interna th { color: var(--suave); font-weight: 500; text-transform: none; letter-spacing: 0; }
+  table.interna td, table.interna th { padding: 4px 8px; border-bottom: 1px solid var(--linea); }
+  table.interna tr.ojo td { background: var(--rojo-suave); color: var(--rojo); }
+  .resumen .t2 { color: var(--suave); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -119,6 +127,7 @@
         <button data-tab="propuestas">Propuestas</button>
         <button data-tab="cartola">Cartola</button>
         <button data-tab="comex">Comex</button>
+        <button data-tab="personal">Personal</button>
         <button data-tab="recurrentes">Recurrentes</button>
         <button data-tab="historial">Historial</button>
       </nav>
@@ -216,6 +225,39 @@
         <thead><tr><th>PO</th><th>Proveedor</th><th>Pagado</th><th class="num">Días</th><th class="num">Saldo $</th>
           <th class="num">Saldo divisa</th><th>DIN</th><th>Estado</th></tr></thead>
         <tbody id="x-ants"></tbody></table></div>
+    </section>
+
+    <section id="tab-personal" class="oculto">
+      <h2>Fondos por rendir</h2>
+      <p class="sub">Lo que les hemos abonado a los trabajadores, lo que rindieron o devolvieron, y lo que falta regularizar (cuenta 1106003).
+        Los préstamos y los anticipos de sueldo corren por otro carril, en remuneraciones: aquí salen solo para que se vea el cuadro completo.</p>
+      <div class="resumen" id="pe-foto"></div>
+      <div class="tarjetas" id="pe-tarjetas"></div>
+      <div class="filtros" style="margin-top:14px">
+        <label>Buscar <input id="pe-buscar" placeholder="nombre, glosa, documento, monto"></label>
+        <label>Mostrar <select id="pe-estado"><option value="">Todo lo que tiene saldo</option>
+          <option value="regularizar">Solo lo que hay que regularizar</option>
+          <option value="acreedor_en_activo">Saldo a favor del trabajador</option>
+          <option value="cuotas_sin_prestamo">Cuotas sin el préstamo cargado</option>
+          <option value="prestamo_mal_puesto">Préstamo puesto en fondos por rendir</option>
+          <option value="arrastre_antiguo">Arrastres de más de 90 días</option>
+          <option value="por_rendir">Pendientes de rendir</option>
+          <option value="prestamo_vigente">Préstamos vigentes</option>
+          <option value="anticipo_sueldo_vigente">Anticipos de sueldo</option></select></label>
+        <label>Cuenta <select id="pe-cuenta"><option value="26" selected>26 · Fondos Por Rendir</option>
+          <option value="">Las tres</option><option value="25">25 · Préstamos al Personal (otro carril)</option>
+          <option value="24">24 · Anticipo de Sueldo (otro carril)</option></select></label>
+        <button class="b" id="pe-recargar">Actualizar</button>
+      </div>
+      <div class="seccion">Con saldo · pincha una fila para ver sus movimientos</div>
+      <div class="tabla"><table>
+        <thead><tr><th>Trabajador</th><th>Cuenta</th><th class="num">Abonado</th><th class="num">Rindió / devolvió</th>
+          <th class="num">Saldo</th><th class="num">Días</th><th>Qué pasa</th></tr></thead>
+        <tbody id="pe-filas"></tbody></table></div>
+      <div class="seccion">Cuadrados · no hay nada que hacer con ellos</div>
+      <div class="tabla"><table>
+        <thead><tr><th>Trabajador</th><th>Cuenta</th><th class="num">Abonado</th><th class="num">Rindió</th><th class="num">Movimientos</th></tr></thead>
+        <tbody id="pe-ok"></tbody></table></div>
     </section>
 
     <section id="tab-recurrentes" class="oculto">
@@ -360,7 +402,7 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "prioridad", "tablero", "propuestas", "cartola", "comex", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "prioridad", "tablero", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "cartola" && !CARTOLA.length) cargarCartola();
@@ -370,6 +412,7 @@ function irA(tab) {
   if (tab === "historial") cargarHistorial();
   if (tab === "recurrentes") cargarRecurrentes();
   if (tab === "comex") cargarComex();
+  if (tab === "personal") cargarPersonal();
 }
 
 // ---------- pendientes ----------
@@ -496,6 +539,100 @@ function pintarComex() {
 $("#x-recargar").addEventListener("click", cargarComex);
 $("#x-buscar").addEventListener("input", pintarComex);
 $("#x-estado").addEventListener("change", pintarComex);
+
+// ---------- personal (cuentas corrientes del personal: 24, 25 y 26) ----------
+let PERSONAL = null;
+// Cada estado lo decide pagos.pag_personal(), no esta pantalla: aquí solo se traduce a palabras.
+const EST_PER = {
+  acreedor_en_activo:      ["Saldo a favor del trabajador: falta cargar el fondo que se le entregó", "falta"],
+  cuotas_sin_prestamo:     ["Se le están descontando cuotas de un préstamo que nunca se cargó", "falta"],
+  prestamo_mal_puesto:     ["Es un préstamo, no un fondo por rendir: va en la cuenta 25", "falta"],
+  arrastre_antiguo:        ["Arrastre: hay un cargo sin su rendición hace más de 90 días", "falta"],
+  por_rendir:              ["Pendiente de rendir", ""],
+  prestamo_vigente:        ["Préstamo vigente", ""],
+  anticipo_sueldo_vigente: ["Anticipo de sueldo por descontar", ""],
+  cuadrado:                ["Cuadrado", ""],
+};
+const REGULARIZAR = ["acreedor_en_activo", "cuotas_sin_prestamo", "prestamo_mal_puesto", "arrastre_antiguo"];
+
+async function cargarPersonal() {
+  $("#pe-filas").innerHTML = '<tr><td colspan="7" class="vacio">Cargando…</td></tr>';
+  try { PERSONAL = await rpc("pag_personal"); pintarPersonal(); }
+  catch (e) { $("#pe-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+
+function pintarPersonal() {
+  const c = PERSONAL || {};
+  if (!c.personas) {
+    $("#pe-foto").innerHTML = "";
+    $("#pe-filas").innerHTML = '<tr><td colspan="7" class="espera">Todavía no hay foto de Laudus. En la carpeta PAGOS corre <span class="mono">python pagos_personal.py</span> y vuelve a abrir esta pestaña.</td></tr>';
+    return;
+  }
+  const f = c.foto || {};
+  $("#pe-foto").innerHTML = `<span>Al <b>${fecha(c.al)}</b> · ${num(f.personas)} trabajadores · abonado ${pesos(f.abonado)} · rindieron ${pesos(f.rendido)}</span>
+    <span>Para refrescar: <span class="mono">python pagos_personal.py</span></span>
+    ${f.con_ojo ? `<span class="chip falta">${num(f.con_ojo)} con movimientos de prueba o con fecha futura</span>` : ""}
+    <span class="t2">Otro carril (remuneraciones): préstamos vigentes ${pesos(f.prestamos)} · anticipos de sueldo ${pesos(f.anticipos_sueldo)}${f.mal_imputado ? ` · <b>${pesos(f.mal_imputado)} mal imputados</b>` : ""}</span>`;
+
+  const porEstado = (e) => (c.personas || []).filter((p) => p.estado === e);
+  const suma = (l) => l.reduce((s, x) => s + Number(x.saldo || 0), 0);
+  // Esta pantalla es de la 26. Los prestamos (25) y los anticipos de sueldo (24) van aparte, abajo.
+  const dela26 = (c.personas || []).filter((p) => p.cuenta === 26);
+  const malos26 = dela26.filter((p) => REGULARIZAR.includes(p.estado));
+  const aFavor = dela26.filter((p) => p.estado === "acreedor_en_activo");
+  const rendir26 = dela26.filter((p) => p.estado === "por_rendir");
+  const ojo26 = dela26.filter((p) => p.tiene_prueba || p.tiene_fecha_futura);
+  $("#pe-tarjetas").innerHTML = [
+    [malos26.length, "Por regularizar", suma(malos26), "regularizar"],
+    [aFavor.length, "Con saldo a favor del trabajador", -suma(aFavor), "acreedor_en_activo"],
+    [rendir26.length, "Pendientes de rendir", suma(rendir26), "por_rendir"],
+    [ojo26.length, "Con comprobantes de prueba o fecha futura", suma(ojo26), ""],
+  ].map(([n, t, m, filtro]) => `<div class="tarjeta ${n ? "" : "cero"}" data-filtro="${filtro}" style="cursor:pointer">
+      <div class="n">${num(n)}</div><div class="t">${t}</div><div class="m">${pesos(m)}</div></div>`).join("");
+
+  const q = $("#pe-buscar").value.trim().toLowerCase().replace(/\./g, "");
+  const est = $("#pe-estado").value, cta = $("#pe-cuenta").value;
+  const filas = (c.personas || []).filter((p) =>
+    (!q || JSON.stringify(p).toLowerCase().replace(/\./g, "").includes(q)) &&
+    (!cta || String(p.cuenta) === cta) &&
+    (!est || (est === "regularizar" ? REGULARIZAR.includes(p.estado) : p.estado === est)));
+
+  $("#pe-filas").innerHTML = filas.length ? filas.map((p) => {
+    const [txt, k] = EST_PER[p.estado] || [p.estado, ""];
+    const ojo = p.tiene_prueba ? '<span class="chip falta">comprobante de prueba</span>' : "";
+    const fut = p.tiene_fecha_futura ? '<span class="chip falta">fecha futura</span>' : "";
+    const id = `pe-${p.persona_id}-${p.cuenta}`;
+    const movs = (p.movimientos || []).map((m) => `<tr class="${m.ojo ? "ojo" : ""}">
+        <td class="mono">${num(m.numero)}</td><td>${fecha(m.fecha)}</td><td class="mono">${esc(m.doc || "")}</td>
+        <td>${esc(m.glosa || "")}</td><td class="num">${m.debe ? pesos(m.debe) : ""}</td>
+        <td class="num">${m.haber ? pesos(m.haber) : ""}</td><td class="t2">${esc(m.por || "")}</td></tr>`).join("");
+    return `<tr class="clic" data-abre="${id}">
+        <td>${esc(p.persona)}</td><td class="mono">${p.cuenta}</td>
+        <td class="num">${pesos(p.abonado)}</td><td class="num">${pesos(p.rendido)}</td>
+        <td class="num"><b>${pesos(p.saldo)}</b></td><td class="num">${p.dias == null ? "" : num(p.dias)}</td>
+        <td><span class="chip ${k}">${txt}</span>${ojo}${fut}</td></tr>
+      <tr id="${id}" class="oculto detalle"><td colspan="7">
+        <table class="interna"><thead><tr><th>N°</th><th>Fecha</th><th>Documento</th><th>Glosa</th>
+          <th class="num">Se le entregó</th><th class="num">Rindió / devolvió</th><th>Lo hizo</th></tr></thead>
+          <tbody>${movs}</tbody></table></td></tr>`;
+  }).join("") : '<tr><td colspan="7" class="vacio">Nada con ese filtro.</td></tr>';
+
+  $("#pe-ok").innerHTML = (c.cuadrados || []).length
+    ? c.cuadrados.map((p) => `<tr><td>${esc(p.persona)}</td><td class="mono">${p.cuenta}</td>
+        <td class="num">${pesos(p.abonado)}</td><td class="num">${pesos(p.rendido)}</td><td class="num">${num(p.n)}</td></tr>`).join("")
+    : '<tr><td colspan="5" class="vacio">Ninguno cuadrado.</td></tr>';
+
+  document.querySelectorAll("#pe-filas tr.clic").forEach((tr) => tr.addEventListener("click", () => {
+    const d = $("#" + tr.dataset.abre); if (d) d.classList.toggle("oculto");
+  }));
+  document.querySelectorAll("#pe-tarjetas .tarjeta").forEach((t) => t.addEventListener("click", () => {
+    $("#pe-estado").value = t.dataset.filtro; pintarPersonal();
+  }));
+}
+$("#pe-buscar").addEventListener("input", () => PERSONAL && pintarPersonal());
+$("#pe-estado").addEventListener("change", () => PERSONAL && pintarPersonal());
+$("#pe-cuenta").addEventListener("change", () => PERSONAL && pintarPersonal());
+$("#pe-recargar").addEventListener("click", cargarPersonal);
 
 // ---------- propuestas ----------
 async function cargarPropuestas() {
