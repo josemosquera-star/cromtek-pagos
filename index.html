@@ -247,6 +247,7 @@
         <label>Cuenta <select id="pe-cuenta"><option value="26" selected>26 · Fondos Por Rendir</option>
           <option value="">Las tres</option><option value="25">25 · Préstamos al Personal (otro carril)</option>
           <option value="24">24 · Anticipo de Sueldo (otro carril)</option></select></label>
+        <label><input type="checkbox" id="pe-viejos"> Mostrar saldos anteriores a 2023</label>
         <button class="b" id="pe-recargar">Actualizar</button>
       </div>
       <div class="seccion">Con saldo · pincha una fila para ver sus movimientos</div>
@@ -553,6 +554,7 @@ const EST_PER = {
   prestamo_vigente:        ["Préstamo vigente", ""],
   anticipo_sueldo_vigente: ["Anticipo de sueldo por descontar", ""],
   sin_trabajador:          ["Movimientos sin trabajador asignado en Laudus", "falta"],
+  caja_chica_fija:         ["Fondo fijo de caja chica: lo tiene en su poder, no es algo por rendir", ""],
   cuadrado:                ["Cuadrado", ""],
 };
 const REGULARIZAR = ["acreedor_en_activo", "cuotas_sin_prestamo", "devuelve_en_cuotas", "arrastre_antiguo", "sin_trabajador"];
@@ -579,8 +581,8 @@ function pintarPersonal() {
     <span>Para refrescar: <span class="mono">python pagos_personal.py</span></span>
     ${f.con_ojo ? `<span class="chip falta">${num(f.con_ojo)} con movimientos de prueba o con fecha futura</span>` : ""}
     ${DUPES.length ? `<span class="chip falta">${DUPES.length} ${DUPES.length === 1 ? "trabajador tiene" : "trabajadores tienen"} dos fichas en Laudus: su saldo está partido</span>` : ""}
-    <span class="t2">Otro carril (remuneraciones): préstamos vigentes ${pesos(f.prestamos)} · anticipos de sueldo ${pesos(f.anticipos_sueldo)}${f.mal_imputado ? ` · <b>${pesos(f.mal_imputado)} mal imputados</b>` : ""}${c.cierres && c.cierres.lineas ? ` · ${num(c.cierres.lineas)} líneas de cierre y apertura de ejercicio, fuera de la cuenta` : ""}</span>
-    ${DUPES.map((d) => `<span class="t2">RUT ${esc(d.rut)} · ${esc(d.personas)} · fichas ${esc(d.ids)} · juntas suman ${pesos(d.saldo_junto)}: hay que unificarlas en Laudus</span>`).join("")}`;
+    <span class="t2">Otro carril (remuneraciones): préstamos vigentes ${pesos(f.prestamos)} · anticipos de sueldo ${pesos(f.anticipos_sueldo)}${f.mal_imputado ? ` · <b>${pesos(f.mal_imputado)} mal imputados</b>` : ""}${c.cierres && c.cierres.lineas ? ` · ${num(c.cierres.lineas)} líneas de cierre y apertura de ejercicio, fuera de la cuenta` : ""}${f.viejo ? ` · ${pesos(f.viejo)} en saldos anteriores a 2023, ocultos` : ""}</span>
+`;
 
   const porEstado = (e) => (c.personas || []).filter((p) => p.estado === e);
   const suma = (l) => l.reduce((s, x) => s + Number(x.saldo || 0), 0);
@@ -600,7 +602,9 @@ function pintarPersonal() {
 
   const q = $("#pe-buscar").value.trim().toLowerCase().replace(/\./g, "");
   const est = $("#pe-estado").value, cta = $("#pe-cuenta").value;
+  const verViejos = $("#pe-viejos").checked;
   const filas = (c.personas || []).filter((p) =>
+    (verViejos || !p.es_viejo) &&
     (!q || JSON.stringify(p).toLowerCase().replace(/\./g, "").includes(q)) &&
     (!cta || String(p.cuenta) === cta) &&
     (!est || (est === "regularizar" ? REGULARIZAR.includes(p.estado) : p.estado === est)));
@@ -616,6 +620,9 @@ function pintarPersonal() {
       k = "";
     const ojo = p.tiene_prueba ? '<span class="chip falta">comprobante de prueba</span>' : "";
     const fut = p.tiene_fecha_futura ? '<span class="chip falta">fecha futura</span>' : "";
+    // dos fichas del mismo RUT: el saldo de abajo ya viene sumado, pero hay que unificarlas en Laudus
+    const dup = p.fichas > 1 ? `<span class="chip falta">${p.fichas} fichas en Laudus (${esc(p.fichas_ids)}): unificar</span>` : "";
+    const vjo = p.es_viejo ? '<span class="chip">saldo anterior a 2023</span>' : "";
     const id = `pe-${p.persona_id}-${p.cuenta}`;
     const movs = (p.movimientos || []).map((m) => `<tr class="${m.ojo ? "ojo" : ""}">
         <td class="mono">${num(m.numero)}</td><td>${fecha(m.fecha)}</td><td class="mono">${esc(m.doc || "")}</td>
@@ -625,7 +632,7 @@ function pintarPersonal() {
         <td>${esc(p.persona)}</td><td class="mono">${p.cuenta}</td>
         <td class="num">${pesos(p.abonado)}</td><td class="num">${pesos(p.rendido)}</td>
         <td class="num"><b>${pesos(p.saldo)}</b></td><td class="num">${p.dias == null ? "" : num(p.dias)}</td>
-        <td><span class="chip ${k}">${txt}</span>${ojo}${fut}${p.nota ? `<div class="t2">${esc(p.nota)}</div>` : ""}</td></tr>
+        <td><span class="chip ${k}">${txt}</span>${dup}${vjo}${ojo}${fut}${p.nota ? `<div class="t2">${esc(p.nota)}</div>` : ""}</td></tr>
       <tr id="${id}" class="oculto detalle"><td colspan="7">
         <table class="interna"><thead><tr><th>N°</th><th>Fecha</th><th>Documento</th><th>Glosa</th>
           <th class="num">Se le entregó</th><th class="num">Rindió / devolvió</th><th>Lo hizo</th></tr></thead>
@@ -647,6 +654,7 @@ function pintarPersonal() {
 $("#pe-buscar").addEventListener("input", () => PERSONAL && pintarPersonal());
 $("#pe-estado").addEventListener("change", () => PERSONAL && pintarPersonal());
 $("#pe-cuenta").addEventListener("change", () => PERSONAL && pintarPersonal());
+$("#pe-viejos").addEventListener("change", () => PERSONAL && pintarPersonal());
 $("#pe-recargar").addEventListener("click", cargarPersonal);
 
 // ---------- propuestas ----------
