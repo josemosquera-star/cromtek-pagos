@@ -541,7 +541,7 @@ $("#x-buscar").addEventListener("input", pintarComex);
 $("#x-estado").addEventListener("change", pintarComex);
 
 // ---------- personal (cuentas corrientes del personal: 24, 25 y 26) ----------
-let PERSONAL = null;
+let PERSONAL = null, DUPES = [];
 // Cada estado lo decide pagos.pag_personal(), no esta pantalla: aquí solo se traduce a palabras.
 const EST_PER = {
   acreedor_en_activo:      ["Saldo a favor del trabajador: falta cargar el fondo que se le entregó", "falta"],
@@ -551,13 +551,18 @@ const EST_PER = {
   por_rendir:              ["Pendiente de rendir", ""],
   prestamo_vigente:        ["Préstamo vigente", ""],
   anticipo_sueldo_vigente: ["Anticipo de sueldo por descontar", ""],
+  sin_trabajador:          ["Movimientos sin trabajador asignado en Laudus", "falta"],
   cuadrado:                ["Cuadrado", ""],
 };
-const REGULARIZAR = ["acreedor_en_activo", "cuotas_sin_prestamo", "devuelve_en_cuotas", "arrastre_antiguo"];
+const REGULARIZAR = ["acreedor_en_activo", "cuotas_sin_prestamo", "devuelve_en_cuotas", "arrastre_antiguo", "sin_trabajador"];
 
 async function cargarPersonal() {
   $("#pe-filas").innerHTML = '<tr><td colspan="7" class="vacio">Cargando…</td></tr>';
-  try { PERSONAL = await rpc("pag_personal"); pintarPersonal(); }
+  try {
+    PERSONAL = await rpc("pag_personal");
+    try { DUPES = (await rpc("pag_personal_duplicados")) || []; } catch (e) { DUPES = []; }
+    pintarPersonal();
+  }
   catch (e) { $("#pe-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 
@@ -572,7 +577,9 @@ function pintarPersonal() {
   $("#pe-foto").innerHTML = `<span>Al <b>${fecha(c.al)}</b> · ${num(f.personas)} trabajadores · abonado ${pesos(f.abonado)} · rindieron ${pesos(f.rendido)}</span>
     <span>Para refrescar: <span class="mono">python pagos_personal.py</span></span>
     ${f.con_ojo ? `<span class="chip falta">${num(f.con_ojo)} con movimientos de prueba o con fecha futura</span>` : ""}
-    <span class="t2">Otro carril (remuneraciones): préstamos vigentes ${pesos(f.prestamos)} · anticipos de sueldo ${pesos(f.anticipos_sueldo)}${f.mal_imputado ? ` · <b>${pesos(f.mal_imputado)} mal imputados</b>` : ""}</span>`;
+    ${DUPES.length ? `<span class="chip falta">${DUPES.length} ${DUPES.length === 1 ? "trabajador tiene" : "trabajadores tienen"} dos fichas en Laudus: su saldo está partido</span>` : ""}
+    <span class="t2">Otro carril (remuneraciones): préstamos vigentes ${pesos(f.prestamos)} · anticipos de sueldo ${pesos(f.anticipos_sueldo)}${f.mal_imputado ? ` · <b>${pesos(f.mal_imputado)} mal imputados</b>` : ""}${c.cierres && c.cierres.lineas ? ` · ${num(c.cierres.lineas)} líneas de cierre y apertura de ejercicio, fuera de la cuenta` : ""}</span>
+    ${DUPES.map((d) => `<span class="t2">RUT ${esc(d.rut)} · ${esc(d.personas)} · fichas ${esc(d.ids)} · juntas suman ${pesos(d.saldo_junto)}: hay que unificarlas en Laudus</span>`).join("")}`;
 
   const porEstado = (e) => (c.personas || []).filter((p) => p.estado === e);
   const suma = (l) => l.reduce((s, x) => s + Number(x.saldo || 0), 0);
