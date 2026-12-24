@@ -6,25 +6,26 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
   que primero revisan que el usuario esté autorizado en `pagos.usuarios`.
 - Este repositorio es público: aquí no van claves de servidor, tokens, correos de clientes ni datos.
   La clave que aparece en `index.html` es la clave publicable de Supabase, pública por diseño.
-- En Laudus no se escribe desde la app: se escribe con los scripts de Pagos, solo lo aprobado, después del «PASA».
+- En Laudus no se escribe desde la app ni desde esta base: todo pasa por LAUDUSLOCO. El asistente deja el pedido en la cola,
+  lo aprueban Jose, Alyson o Luis, y un programa del PC lo escribe una sola vez y lo relee.
 
 ## De dónde sale cada pestaña
 
 | Pestaña | Datos | Cómo se refresca |
 |---|---|---|
-| Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`); se aprueba, rechaza o desaprueba aquí; `pagos_comprobante.py --propuesta N --escribir` la pasa a Laudus |
+| Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`) y pide la escritura por la cola (`pag_lau_comprobante`); la aprobación que la escribe es la de LAUDUSLOCO |
 | Prioridad | `pagos.tarjetas` que faltan pagar + `pagos.proveedor_condiciones` (plazo y grupo de cada proveedor) | arrastrar cambia la prioridad (`pag_priorizar`, queda en `tarjeta_eventos`) |
 | Historial | `pagos.tarjetas` en columna `archivado` | `pag_cerrar_registradas()` (corre al abrir Tablero o Prioridad) pasa aquí todo lo escrito en Laudus, con su n.º |
 | Tablero | `pagos.tarjetas` | se mueve a mano o solo (`pag_avanzar`) cuando su propuesta queda escrita |
 | Cartola | vistas de banco del núcleo | automático |
-| Comex | foto de las cuentas 87 y 28 de Laudus + los comprobantes que escribimos o borramos después de la foto (`pagos.escrituras`), así queda al día sin volver a correr el script; + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | `python pagos_comex_foto.py` en la carpeta PAGOS (solo lee Laudus) |
+| Comex | foto de las cuentas 87 y 28 de Laudus + los comprobantes que escribimos o borramos después de la foto (`pagos.escrituras`), así queda al día sin volver a correr el script; + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | el asistente la pide por la cola de lectura (`pag_lau_cuenta` de la 87 y la 28, y después `pag_lau_foto('comex', ...)`) |
 | Recurrentes | `pagos.recurrentes` | crea las tarjetas de los próximos 35 días |
 
 ## Funciones
 
 - Propuestas: `pag_proponer`, `pag_aprobar(id, huella)`, `pag_rechazar(id, motivo)`, `pag_retirar(id, motivo)` (solo en borrador),
   `pag_desaprobar(id, motivo)` (solo aprobador, y solo si el script todavía no la tomó), `pag_por_escribir`, `pag_tomar`, `pag_escrito`.
-- Comex: `pag_comex()` (lo que muestra la pestaña) y `pag_comex_cargar(p)` (lo llama `pagos_comex_foto.py`; reemplaza la foto anterior).
+- Comex: `pag_comex()` (lo que muestra la pestaña) y `pag_comex_cargar(p)`, que llama `pag_lau_foto('comex', ...)` con lo que trajo la cola; reemplaza la foto anterior.
 - Recurrentes que llegan: `pag_recurrentes_llegaron()` (corre al abrir Tablero o Prioridad). Los que esperan documento (factura_servicio, boleta_honorarios) llegan cuando aparece una factura del mismo proveedor que vence hasta 20 días después del recurrente: la factura queda en P3 y el recurrente se archiva apuntando a ella. Los demás llegan al empezar su mes y pasan a P3. En los dos casos se crea el mes siguiente.
 - Prioridad: `pag_priorizar(id, prioridad)` (P1, P2, P3, apartado, autorizacion o nada = recurrente) y `pag_condiciones()`.
 - Tablero: `pag_tablero`, `pag_mover_tarjeta`, `pag_tarjeta_guardar`, `pag_avanzar`.
@@ -39,35 +40,42 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 ## Cartola: qué tiene comprobante
 
 Un movimiento del banco queda amarrado (`pagos.conciliacion`) de dos formas:
-- `script`: lo amarra `pagos_comprobante.py` al escribir una propuesta.
-- `cruce_laudus`: `python pagos_cruce_cartola.py [desde]` cruza cada movimiento de Chile, BCI y Scotiabank con las líneas de la cuenta de ese banco en Laudus (8, 405, 469), por monto y lado, la fecha más cercana hasta 15 días; si no hay una línea sola, varias líneas de un mismo comprobante que sumen el movimiento. Toma todo lo que esté en Laudus, entre por donde entre: cobros del agente de cobranza, pagos, traspasos, devoluciones, rebotes, lo ingresado a mano. Solo lee Laudus. Lo que queda sin pareja es lo que de verdad falta en Laudus.
+- `script`: amarres que dejaron los scripts que se retiraron el 24-12-2026. Lo nuevo entra como `asistente` o `cruce_laudus`.
+- `cruce_laudus`: `pag_lau_cartola('<desde>')` y después `pag_conciliar_cola(array[...], true)` cruzan cada movimiento de Chile, BCI y Scotiabank con las líneas de la cuenta de ese banco en Laudus (8, 405, 469), por monto y lado, la fecha más cercana hasta 15 días; si no hay una línea sola, varias líneas de un mismo comprobante que sumen el movimiento. Toma todo lo que esté en Laudus, entre por donde entre: cobros del agente de cobranza, pagos, traspasos, devoluciones, rebotes, lo ingresado a mano. Solo lee Laudus. Lo que queda sin pareja es lo que de verdad falta en Laudus.
 
 Se corre junto con la foto de Comex, y siempre antes de revisar «Egresos/abonos sin comprobante».
 
 ## Escribir en Laudus: el lote
 
-Las propuestas aprobadas se escriben desde la carpeta PAGOS con `python pagos_lote.py 12 13 14` (números separados por espacio o por coma; las dos formas sirven desde el 20-12). Un solo PASA para todo el lote; el script se detiene en la primera que no pueda escribir y muestra el comando para seguir con las que faltan: ese comando se copia tal cual.
+Las propuestas aprobadas se piden por la cola de LAUDUSLOCO, un lote por corrida:
+`select pagos.pag_lau_comprobante(<propuesta>, '<lote>')`. Se aprueban en la página de LAUDUSLOCO y un
+programa del PC las escribe. No hay scripts, ni token, ni «PASA» en el PC.
 
-Antes de pasar un lote, el asistente:
-- cruza cada propuesta con la cuenta de contrapartida **leída ese día** en Laudus (`python pagos_cuenta.py <cuenta> <desde>`, por ejemplo la 96 para Tesorería), nunca con exportaciones de días anteriores. Una propuesta que lleva más de un día en borrador se vuelve a cruzar, porque otra persona pudo ingresarla mientras tanto (así pasó con las Tesorerías de noviembre que Felipe ingresó el 15-12);
-- saca del lote las que ya estén en Laudus (las retira con el número que tienen allá) y las que esperan a otra persona;
-- entrega el comando ya armado con los números de las propuestas que quedan, en una sola línea.
+Antes de pedir un lote, el asistente:
+- cruza cada propuesta con la cuenta de contrapartida **leída ese día** por la cola
+  (`select pagos.pag_lau_cuenta(<cuenta>, '<desde>')`, por ejemplo la 96 para Tesorería), nunca con
+  exportaciones de días anteriores. Una propuesta que lleva más de un día en borrador se vuelve a cruzar,
+  porque otra persona pudo ingresarla mientras tanto (así pasó con las Tesorerías de noviembre que Felipe
+  ingresó el 15-12, y con la mantención del BancoEstado que ya estaba en el n.º 61.412);
+- saca del lote las que ya estén en Laudus y las que esperan a otra persona;
+- cada pedido lleva una revisión que comprueba, justo antes de escribir, que no exista ya un comprobante
+  de esa fecha, esa cuenta, ese monto y esa glosa.
 
-Si el script avisa un posible duplicado, no se repite con `--ignorar` sin antes mirar el comprobante que nombra.
+Si un pedido queda en `error` o `dudosa`, **no se vuelve a pedir**: se muestra la fila completa y se decide.
 
 ## Protocolo para escribir en Laudus (reescrito el 21-12-2026 con Alyson)
 
 Cada regla salió de un error real; entre paréntesis, el caso.
 
 ### Antes de escribir un script nuevo o un tipo de documento nuevo
-1. **Primero se lee uno igual hecho por Alyson o Felipe** (GET por la API, con un script de solo lectura) y se copia su estructura campo por campo: moneda, paridad, decimales, totales, período, RUT. Nada de deducir el formato del swagger (facturas propias de Google: 5 rechazos por no mirar antes la FP 134 de Alyson).
-2. **Borrador siempre**: el script muestra qué va a escribir y no escribe sin `--escribir` y PASA. Un intento, sin reintentos; si Laudus rechaza, guarda en `rechazos\` exactamente lo enviado.
+1. **Primero se lee uno igual hecho por Alyson o Felipe** (GET por la cola de lectura) y se copia su estructura campo por campo: moneda, paridad, decimales, totales, período, RUT. Nada de deducir el formato del swagger (facturas propias de Google: 5 rechazos por no mirar antes la FP 134 de Alyson).
+2. **Borrador siempre**: el pedido queda en la cola con el cuerpo a la vista y no se escribe sin que alguien lo apruebe. Un intento, sin reintentos; lo enviado y lo que respondió Laudus quedan en `laudus.escrituras`.
 3. **Relee** lo escrito y lo compara con lo propuesto.
-4. Si el mismo error se repite dos veces, se para: se corrige a mano en la pantalla de Laudus y se lee cómo quedó (`--leer`) antes de volver a intentar por la API (DIN SI Analytics).
+4. Si el mismo error se repite dos veces, se para: se corrige a mano en la pantalla de Laudus y se lee cómo quedó antes de volver a intentar por la API (DIN SI Analytics).
 5. Antes de crear algo, revisar que nadie lo haya creado ya (Alyson ingresó las FP 136 y 137 de Google mientras nosotros probábamos).
 
 ### La API de Laudus
-Todo lo técnico de la API (campos, `orderBy`, errores 422 y sus causas) está en un solo lugar: `LAUDUS API.md`, en la carpeta privada PAGOS de Drive, junto con `LEEME.md` (el punto de partida de cada sesión del asistente) y la tabla `pagos.recetas` (cada receta con su precedente).
+Todo lo técnico de la API (campos, `orderBy`, errores 422 y sus causas) vive en las fichas de LAUDUSLOCO, una por llamada. El punto de partida de cada sesión del asistente es `LEEME.md` en la carpeta privada PAGOS de Drive, más la tabla `pagos.recetas` (cada receta con su precedente).
 
 ### Fechas, períodos y tipo de cambio
 - Laudus no tiene paridad los fines de semana: un documento con fecha de sábado o domingo va con fecha del viernes.
@@ -85,7 +93,7 @@ Todo lo técnico de la API (campos, `orderBy`, errores 422 y sus causas) está e
 - Precedente primero: cada receta nombra el comprobante de Felipe o Alyson que copia.
 
 ### Después de escribir
-- `python pagos_cruce_cartola.py` para que la cartola tome lo nuevo.
+- `pag_lau_cartola('<desde>')` y después `pag_conciliar_cola(array[...], true)`, para que la cartola tome lo nuevo.
 - Avanzar y cerrar las tarjetas que correspondan.
 
 ## Monday de pagos (dado de baja el 19-12-2026)

@@ -291,7 +291,7 @@
 
     <section id="tab-propuestas" class="oculto">
       <h2>Propuestas</h2>
-      <p class="sub">Asientos que armó el asistente y esperan aprobación. El script de Jose escribe en Laudus solo lo aprobado.</p>
+      <p class="sub">Asientos que armó el asistente. Se aprueban en LAUDUSLOCO y el programa del PC los escribe en Laudus.</p>
       <div class="filtros">
         <label>Estado <select id="p-estado">
           <option value="borrador">Esperan aprobación</option><option value="aprobada">Aprobadas, por escribir</option>
@@ -508,12 +508,12 @@ function pintarComex() {
   const c = COMEX || {};
   if (!c.foto) {
     $("#x-foto").innerHTML = "";
-    $("#x-tarjetas").innerHTML = '<div class="espera">Todavía no hay foto de Laudus. En la carpeta PAGOS corre <span class="mono">python pagos_comex_foto.py</span> y vuelve a abrir esta pestaña.</div>';
+    $("#x-tarjetas").innerHTML = '<div class="espera">Todavía no hay foto de Laudus. Pídele al asistente que la actualice y vuelve a abrir esta pestaña.</div>';
     $("#x-dins").innerHTML = $("#x-ants").innerHTML = ""; return;
   }
   const raros = c.raros || {};
   $("#x-foto").innerHTML = `<span>Foto de Laudus: <b>${new Date(c.foto.en).toLocaleString("es-CL")}</b> (desde ${fecha(c.foto.desde)}, ${num(c.foto.lineas)} líneas)${c.foto.escritas_despues ? ` + ${c.foto.escritas_despues} comprobantes que escribimos después${c.foto.borradas_despues ? ` y ${c.foto.borradas_despues} borrados` : ""}, ya sumados` : ""}</span>
-    <span>Para refrescar: <span class="mono">python pagos_comex_foto.py</span></span>
+    <span>Para refrescar, pídeselo al asistente</span>
     ${raros.dins_saldo_deudor || raros.anticipos_saldo_acreedor ? `<span class="chip falta">Saldos al revés: ${num(raros.dins_saldo_deudor)} DIN y ${num(raros.anticipos_saldo_acreedor)} anticipos</span>` : ""}`;
   const q = $("#x-buscar").value.trim().toLowerCase().replace(/\./g, ""), est = $("#x-estado").value;
   const pasa = (o) => !q || JSON.stringify(o).toLowerCase().replace(/\./g, "").includes(q);
@@ -573,12 +573,12 @@ function pintarPersonal() {
   const c = PERSONAL || {};
   if (!c.personas) {
     $("#pe-foto").innerHTML = "";
-    $("#pe-filas").innerHTML = '<tr><td colspan="7" class="espera">Todavía no hay foto de Laudus. En la carpeta PAGOS corre <span class="mono">python pagos_personal.py</span> y vuelve a abrir esta pestaña.</td></tr>';
+    $("#pe-filas").innerHTML = '<tr><td colspan="7" class="espera">Todavía no hay foto de Laudus. Pídele al asistente que la actualice y vuelve a abrir esta pestaña.</td></tr>';
     return;
   }
   const f = c.foto || {};
   $("#pe-foto").innerHTML = `<span>Al <b>${fecha(c.al)}</b> · ${num(f.personas)} trabajadores · abonado ${pesos(f.abonado)} · rindieron ${pesos(f.rendido)}</span>
-    <span>Para refrescar: <span class="mono">python pagos_personal.py</span></span>
+    <span>Para refrescar, pídeselo al asistente</span>
     ${f.con_ojo ? `<span class="chip falta">${num(f.con_ojo)} con movimientos de prueba o con fecha futura</span>` : ""}
     ${DUPES.length ? `<span class="chip falta">${DUPES.length} ${DUPES.length === 1 ? "trabajador tiene" : "trabajadores tienen"} dos fichas en Laudus: su saldo está partido</span>` : ""}
     <span class="t2">Otro carril (remuneraciones): préstamos vigentes ${pesos(f.prestamos)} · anticipos de sueldo ${pesos(f.anticipos_sueldo)}${f.mal_imputado ? ` · <b>${pesos(f.mal_imputado)} mal imputados</b>` : ""}${c.cierres && c.cierres.lineas ? ` · ${num(c.cierres.lineas)} líneas de cierre y apertura de ejercicio, fuera de la cuenta` : ""}${f.viejo ? ` · ${pesos(f.viejo)} en saldos anteriores a 2023, ocultos` : ""}</span>
