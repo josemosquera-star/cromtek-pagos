@@ -155,7 +155,7 @@
       </div>
       <div class="resumen" id="f-resumen"></div>
       <div class="tabla"><table>
-        <thead><tr><th>Emisión</th><th>Tipo</th><th>Folio</th><th>Proveedor</th><th class="num">Total</th><th>Estado</th><th>Motivo y detalle</th><th>Destino</th></tr></thead>
+        <thead><tr><th>Emisión</th><th>Tipo</th><th>Folio</th><th>Proveedor</th><th class="num">Total</th><th>Estado</th><th>Motivo y detalle</th><th>Destino o tratamiento</th></tr></thead>
         <tbody id="f-filas"></tbody>
       </table></div>
     </section>
@@ -492,11 +492,13 @@ function pintarFacturas() {
     <span>Fondo por rendir: <b>${cuenta((f) => f.destino === "fondo por rendir")}</b></span>
     <span>En plazo de reclamo en el SII: <b>${FACS.filter((f) => f.pendiente_sii).length}</b></span>
     ${Object.entries(motivos).map(([m, n]) => `<span>${esc(m)}: <b>${n}</b></span>`).join("")}`;
-  const estado = (f) => f.cumplida_en ? `<span class="chip">${esc(f.destino || "procesada")}</span>`
+  const estado = (f) => f.cumplida_en ? `<span class="chip">${esc(f.tratamiento || f.destino || "procesada")}</span>`
     : f.estado === "pedida" ? `<span class="chip falta">pedida · n.º ${esc(f.pedido)}</span>`
-    : f.estado === "ingresada" ? '<span class="chip falta">ingresada · falta tratamiento de pago</span>' 
+    : f.estado === "ingresada" ? '<span class="chip falta">ingresada · elige el tratamiento de pago</span>' 
     : f.destino ? `<span class="chip falta">${esc(f.destino)}</span>` : '<span class="chip falta">sin clasificar</span>';
-  const botones = (f) => !espera(f) ? "" : [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
+  const tratar = (f) => [["ya pagada", "Ya pagada"], ["contra anticipo", "Contra anticipo"], ["por pagar", "Por pagar"], ["pago agrupado", "Pago agrupado"]]
+    .map(([d, t]) => `<button class="b" data-fac="${f.id}" data-trat="${d}">${t}</button>`).join(" ");
+  const botones = (f) => !f.cumplida_en && f.estado === "ingresada" ? tratar(f) : !espera(f) ? "" : [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
     .filter(([d]) => d !== f.destino).map(([d, t]) => `<button class="b" data-fac="${f.id}" data-destino="${d}">${t}</button>`).join(" ");
   $("#f-filas").innerHTML = lista.map((f) => `<tr><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td>
     <td class="num">${pesos(f.total) || "$0"}</td><td>${estado(f)}${f.pendiente_sii ? '<br><span class="chip">en plazo de reclamo</span>' : ""}</td>
@@ -505,6 +507,16 @@ function pintarFacturas() {
 }
 $("#f-filas").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-fac]"); if (!b) return;
+  if (b.dataset.trat) {
+    const trat = b.dataset.trat; let ref = null;
+    if (trat === "ya pagada") { ref = prompt("¿Dónde se pagó? El id del movimiento de la cartola, o la rendición:"); if (!ref || !ref.trim()) return; }
+    if (trat === "por pagar") { ref = prompt("Plazo en días desde la emisión (en blanco = el de la tabla de proveedores):"); if (ref === null) return; }
+    if (trat === "contra anticipo") { ref = prompt("Documento del anticipo (en blanco = el saldo a favor abierto del proveedor):"); if (ref === null) return; }
+    b.disabled = true;
+    try { const r = await rpc("fac_tratamiento", { p_id: Number(b.dataset.fac), p_tratamiento: trat, p_ref: ref }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
+    catch (e) { aviso(e.message, "error"); b.disabled = false; }
+    return;
+  }
   const destino = b.dataset.destino; let nota = null;
   if (destino === "rechazada") { nota = prompt("Motivo del rechazo:"); if (!nota || !nota.trim()) return; }
   if (destino === "fondo por rendir") { nota = prompt("¿De quién es el fondo? (se puede dejar en blanco)"); if (nota === null) return; }
