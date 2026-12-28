@@ -148,6 +148,8 @@
     <section id="tab-facturas" class="oculto">
       <h2>Facturas recibidas</h2>
       <p class="sub">El Registro de Compras del SII (registro y pendientes del mes), menos lo que ya está en Laudus. Cada factura termina en un destino: DIN, pago directo, fondo por rendir o rechazada. Lo que la regla no decide queda aquí con el motivo; el botón elige el destino.</p>
+      <div id="f-toca"></div>
+      <details id="f-det" style="margin-top:18px"><summary style="cursor:pointer;font-weight:600">Lista completa <span id="f-det-n" class="sub" style="font-weight:400"></span></summary>
       <div class="filtros">
         <label>Mostrar <select id="f-ver"><option value="abiertas">Sin procesar</option><option value="decidir">Solo las que esperan un clic</option>
           <option value="pedidas">Pedidas a Laudus</option><option value="reclamo">En plazo de reclamo en el SII</option><option value="cerradas">Procesadas (15 días)</option><option value="todas">Todas</option></select></label>
@@ -159,6 +161,7 @@
         <thead><tr><th>Emisión</th><th>Tipo</th><th>Folio</th><th>Proveedor</th><th class="num">Total</th><th>Estado</th><th>Motivo y detalle</th><th>Destino o tratamiento</th></tr></thead>
         <tbody id="f-filas"></tbody>
       </table></div>
+      </details>
     </section>
 
     <section id="tab-cartola" class="oculto">
@@ -315,7 +318,7 @@
         <button class="b" id="pv-nuevo">Agregar proveedor</button>
       </div>
       <div class="tabla"><table>
-        <thead><tr><th>Proveedor</th><th>Clase</th><th>Cuenta</th><th>Plazo (días)</th><th>Forma de pago</th><th>Desembolsos</th><th>Prioridad</th><th></th></tr></thead>
+        <thead><tr><th>Proveedor</th><th>Clase</th><th>Cuenta</th><th>Plazo (días)</th><th>Forma de pago</th><th>Desembolsos</th><th>Transporte o aduana</th><th>Prioridad</th><th></th></tr></thead>
         <tbody id="pv-filas"></tbody>
       </table></div>
     </section>
@@ -489,8 +492,41 @@ let FACS = [];
 const numFacturas = () => { const n = FACS.filter((f) => !f.cumplida_en).length; $("#f-n").textContent = FACS.length ? `(${n})` : ""; };
 async function cargarFacturas() {
   $("#f-filas").innerHTML = '<tr><td colspan="8" class="vacio">Cargando…</td></tr>';
-  try { FACS = await rpc("fac_lista"); numFacturas(); pintarFacturas(); }
+  try { FACS = await rpc("fac_lista"); numFacturas(); pintarToca(); pintarFacturas(); }
   catch (e) { $("#f-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+// Lo que le toca a Jose, agrupado por acción. El número de «sin procesar» es el indicador, no su lista de tareas.
+function pintarToca() {
+  const ab = FACS.filter((f) => !f.cumplida_en), suma = (l) => pesos(l.reduce((a, f) => a + Number(f.total || 0), 0)) || "$0";
+  const clase = (f) => Number(f.exento) > 0 ? "exenta" : "afecta";
+  const grupos = (l, k) => { const m = new Map(); l.forEach((f) => { const x = k(f); if (!m.has(x)) m.set(x, []); m.get(x).push(f); }); return [...m.entries()]; };
+  const laudus = new URL("../cromtek-laudus/", location.href.split("#")[0].split("?")[0].replace(/[^/]*$/, "")).href;
+  const ped = ab.filter((f) => f.estado === "pedida");
+  const dir = ped.filter((f) => (f.lote || "").includes("directas")), mir = ped.filter((f) => !(f.lote || "").includes("directas"));
+  const sinFicha = (f) => (f.detalle || "").startsWith("Este RUT no tiene en Laudus");   // ni una factura suya en Laudus: falta su id de proveedor
+  const cta = ab.filter((f) => ["sin precedente", "precedentes distintos"].includes(f.motivo) && !sinFicha(f));
+  const fondo = ab.filter((f) => f.destino === "fondo por rendir" && !f.persona && f.estado !== "pedida");
+  const trat = ab.filter((f) => f.estado === "ingresada");
+  const hechos = new Set([...ped, ...cta, ...fondo, ...trat]);
+  const mio = ab.filter((f) => !hechos.has(f));
+  const ver = (txt, t = "ver") => `<button class="b" data-ver="${esc(txt)}">${t}</button>`;
+  const linea = (a, b, c) => `<tr><td>${a}</td><td class="num" style="white-space:nowrap">${b}</td><td style="white-space:nowrap">${c || ""}</td></tr>`;
+  const bloque = (titulo, sub, filas) => `<h3 style="margin:18px 0 4px">${titulo}</h3>${sub ? `<p class="sub" style="margin:0 0 6px">${sub}</p>` : ""}<div class="tabla"><table><tbody>${filas || '<tr><td class="vacio">Nada.</td></tr>'}</tbody></table></div>`;
+  const nAcc = (dir.length ? 1 : 0) + (mir.length ? 1 : 0) + grupos(cta, (f) => f.rut + clase(f)).length + fondo.length + trat.length;
+  let h = `<div class="resumen"><span>Te tocan <b>${nAcc}</b> acciones</span><span>Indicador · facturas sin procesar: <b>${ab.length}</b> (${suma(ab)}). No es tu lista de tareas.</span></div>`;
+  h += bloque("1 · Esperan tu aprobación en cromtek-laudus", `Se aprueba solo allá: <a href="${laudus}" target="_blank" rel="noopener">abrir cromtek-laudus</a> y buscar el lote por su nombre.`,
+    (dir.length ? linea(`<b>Directas</b> · lote «${esc(dir[0].lote)}»<br><span class="sub" style="margin:0">Precedente claro de la misma clase, monto del SII, sin desembolsos y con plazo en la tabla. Se aprueban de una vez.<br>${esc([...new Set(dir.map((f) => f.proveedor))].join(" · "))}</span>`, `${dir.length} · ${suma(dir)}`, ver("directas")) : "")
+    + grupos(mir, (f) => f.lote_motivo || "sin motivo").map(([m, l]) => linea(`<b>Para mirar</b> · lote «${esc(l[0].lote || "")}»<br><span class="sub" style="margin:0">${esc(m)}<br>${esc([...new Set(l.map((f) => f.proveedor))].join(" · "))}</span>`, `${l.length} · ${suma(l)}`, ver(m.slice(0, 28)))).join(""));
+  h += bloque("2 · Proveedores sin cuenta por elegir", "Una vez por proveedor y clase. La cuenta queda en la tabla de proveedores, vale para las siguientes, y sus facturas se piden solas.",
+    grupos(cta, (f) => f.rut + "|" + clase(f)).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => linea(`<b>${esc(l[0].proveedor)}</b> · ${clase(l[0])}s<br><span class="sub" style="margin:0">${esc(l[0].motivo)}: ${esc(l[0].detalle || "")}</span>`, `${l.length} · ${suma(l)}`,
+      `<button class="b" data-fac="${l[0].id}" data-cuenta="${clase(l[0])}" data-rut="${esc(l[0].rut)}">Elegir cuenta</button> ${ver(l[0].rut)}`)).join(""));
+  h += bloque("3 · Decisiones puntuales", "",
+    fondo.map((f) => linea(`<b>${esc(f.proveedor)}</b> · folio ${esc(f.folio)}<br><span class="sub" style="margin:0">Gasto que pagó una persona: ¿de quién es el fondo por rendir?</span>`, pesos(f.total), `<button class="b" data-fac="${f.id}" data-destino="fondo por rendir">Decir de quién</button>`)).join("")
+    + trat.map((f) => linea(`<b>${esc(f.proveedor)}</b> · folio ${esc(f.folio)}<br><span class="sub" style="margin:0">Ingresada en Laudus, falta su tratamiento de pago. ${esc((f.detalle || "").split(" Tratamiento:")[1] || "")}</span>`, pesos(f.total), ver(String(f.folio), "elegir en la lista"))).join(""));
+  h += bloque("No requiere nada de Jose", "Espera a que PAGOS construya algo. Está aquí para que el indicador cuadre.",
+    grupos(mio, (f) => sinFicha(f) ? "proveedor sin ninguna factura en Laudus: falta leer su ficha de proveedor para poder pedirla" : f.motivo ? f.motivo + ": falta construir cómo se ingresa" : (f.detalle || "").startsWith("Lleva otro impuesto") ? "lleva otro impuesto: falta saber cómo se pide a Laudus" : f.destino === "fondo por rendir" ? "fondo por rendir: falta el cruce contra el fondo" : "otro").map(([m, l]) => linea(`${esc(m)}<br><span class="sub" style="margin:0">${esc([...new Set(l.map((f) => f.proveedor + " " + f.folio))].join(" · "))}</span>`, `${l.length} · ${suma(l)}`, ver(String(l[0].folio)))).join(""));
+  $("#f-toca").innerHTML = h;
+  $("#f-det-n").textContent = `· ${ab.length} sin procesar`;
 }
 function pintarFacturas() {
   const q = $("#f-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#f-ver").value;
@@ -498,7 +534,7 @@ function pintarFacturas() {
   const espera = (f) => !f.cumplida_en && f.estado !== "pedida" && f.estado !== "ingresada";
   const lista = FACS.filter((f) => ver === "todas" || (ver === "abiertas" && !f.cumplida_en) || (ver === "decidir" && espera(f))
       || (ver === "pedidas" && !f.cumplida_en && f.estado === "pedida") || (ver === "reclamo" && f.pendiente_sii) || (ver === "cerradas" && f.cumplida_en))
-    .filter((f) => !q || `${f.proveedor} ${f.rut || ""} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""}`.toLowerCase().replace(/\./g, "").includes(q));
+    .filter((f) => !q || `${f.proveedor} ${f.rut || ""} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""} ${f.lote || ""} ${f.lote_motivo || ""}`.toLowerCase().replace(/\./g, "").includes(q));
   const cuenta = (fn) => abiertas.filter(fn).length;
   const motivos = {}; abiertas.filter((f) => f.motivo).forEach((f) => { motivos[f.motivo] = (motivos[f.motivo] || 0) + 1; });
   $("#f-resumen").innerHTML = `<span>Sin procesar: <b>${abiertas.length} · ${pesos(abiertas.reduce((a, f) => a + Number(f.total || 0), 0))}</b></span>
@@ -521,7 +557,12 @@ function pintarFacturas() {
     <td>${f.motivo ? `<b>${esc(f.motivo)}</b>${f.detalle ? "<br>" : ""}` : ""}<span class="sub" style="margin:0">${esc(f.detalle || "")}</span></td>
     <td style="white-space:nowrap">${botones(f)}</td></tr>`).join("") || '<tr><td colspan="8" class="vacio">Nada aquí.</td></tr>';
 }
-$("#f-filas").addEventListener("click", async (ev) => {
+$("#f-toca").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-ver]"); if (b) { $("#f-ver").value = "abiertas"; $("#f-buscar").value = b.dataset.ver; $("#f-det").open = true; pintarFacturas(); $("#f-det").scrollIntoView({ behavior: "smooth" }); return; }
+  clicFactura(ev);
+});
+$("#f-filas").addEventListener("click", (ev) => clicFactura(ev));
+async function clicFactura(ev) {
   const b = ev.target.closest("button[data-fac]"); if (!b) return;
   if (b.dataset.cuenta) {
     const n = prompt(`Número de la cuenta contable para las facturas ${b.dataset.cuenta}s de este proveedor (vale para las siguientes):`); if (!n || !n.trim()) return;
@@ -558,7 +599,7 @@ $("#f-filas").addEventListener("click", async (ev) => {
   b.disabled = true;
   try { const r = await rpc("fac_destino", { p_id: Number(b.dataset.fac), p_destino: destino, p_nota: nota }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
   catch (e) { aviso(e.message, "error"); b.disabled = false; }
-});
+}
 $("#f-buscar").addEventListener("input", pintarFacturas);
 $("#f-ver").addEventListener("change", pintarFacturas);
 $("#f-recargar").addEventListener("click", cargarFacturas);
@@ -797,10 +838,11 @@ function pintarProveedores() {
       <td><input data-k="plazo_dias" size="4" value="${c.plazo_dias ?? ""}" placeholder="${gen ? "" : "general"}"></td>
       <td><select data-k="forma_pago">${gen ? "" : '<option value="">la general</option>'}${sel(c.forma_pago, [["plazo", "a plazo"], ["inmediato", "inmediato"], ["agrupado", "agrupado mensual"]])}</select></td>
       <td><select data-k="desembolsos">${sel(c.desembolsos === null || c.desembolsos === undefined ? "" : String(c.desembolsos), [["", gen ? "no" : "la general"], ["true", "sí"], ["false", "no"]])}</select></td>
+      <td>${gen ? `<select data-k="tipo">${sel(c.tipo || "simple", [["simple", "no"], ["flete", "sí · flete"], ["aeropuerto", "sí · aeropuerto"]])}</select>` : ""}</td>
       <td>${gen ? `<select data-k="grupo">${sel(c.grupo, [["", "—"], ["P1", "P1"], ["P2", "P2"], ["P3", "P3"]])}</select>` : ""}</td>
       <td style="white-space:nowrap"><button class="b" data-pv="guardar">Guardar</button>
         ${gen ? ["exenta", "afecta"].filter((k) => !tiene(k)).map((k) => `<button class="b" data-pv="clase" data-nueva="${k}">+ ${k}</button>`).join(" ") : '<button class="b" data-pv="borrar">Quitar</button>'}</td></tr>`;
-  }).join("") || '<tr><td colspan="8" class="vacio">Nada aquí.</td></tr>';
+  }).join("") || '<tr><td colspan="9" class="vacio">Nada aquí.</td></tr>';
 }
 $("#pv-buscar").addEventListener("input", pintarProveedores);
 $("#pv-nuevo").addEventListener("click", async () => {
