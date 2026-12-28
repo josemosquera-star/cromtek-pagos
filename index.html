@@ -146,10 +146,10 @@
 
     <section id="tab-facturas" class="oculto">
       <h2>Facturas recibidas</h2>
-      <p class="sub">La bandeja de DTE de Laudus. Cada factura termina en un destino: DIN, pago directo, fondo por rendir o rechazada. Lo que la regla no decide queda aquí con el motivo; el botón elige el destino.</p>
+      <p class="sub">El Registro de Compras del SII (registro y pendientes del mes), menos lo que ya está en Laudus. Cada factura termina en un destino: DIN, pago directo, fondo por rendir o rechazada. Lo que la regla no decide queda aquí con el motivo; el botón elige el destino.</p>
       <div class="filtros">
         <label>Mostrar <select id="f-ver"><option value="abiertas">Sin procesar</option><option value="decidir">Solo las que esperan un clic</option>
-          <option value="pedidas">Pedidas a Laudus</option><option value="cerradas">Procesadas (15 días)</option><option value="todas">Todas</option></select></label>
+          <option value="pedidas">Pedidas a Laudus</option><option value="reclamo">En plazo de reclamo en el SII</option><option value="cerradas">Procesadas (15 días)</option><option value="todas">Todas</option></select></label>
         <label>Buscar <input id="f-buscar" placeholder="proveedor, folio, monto, motivo"></label>
         <button class="b" id="f-recargar">Actualizar</button>
       </div>
@@ -482,14 +482,15 @@ function pintarFacturas() {
   const abiertas = FACS.filter((f) => !f.cumplida_en);
   const espera = (f) => !f.cumplida_en && f.estado !== "pedida" && f.estado !== "ingresada";
   const lista = FACS.filter((f) => ver === "todas" || (ver === "abiertas" && !f.cumplida_en) || (ver === "decidir" && espera(f))
-      || (ver === "pedidas" && !f.cumplida_en && f.estado === "pedida") || (ver === "cerradas" && f.cumplida_en))
-    .filter((f) => !q || `${f.proveedor} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""}`.toLowerCase().replace(/\./g, "").includes(q));
+      || (ver === "pedidas" && !f.cumplida_en && f.estado === "pedida") || (ver === "reclamo" && f.pendiente_sii) || (ver === "cerradas" && f.cumplida_en))
+    .filter((f) => !q || `${f.proveedor} ${f.rut || ""} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""}`.toLowerCase().replace(/\./g, "").includes(q));
   const cuenta = (fn) => abiertas.filter(fn).length;
   const motivos = {}; abiertas.filter((f) => f.motivo).forEach((f) => { motivos[f.motivo] = (motivos[f.motivo] || 0) + 1; });
   $("#f-resumen").innerHTML = `<span>Sin procesar: <b>${abiertas.length} · ${pesos(abiertas.reduce((a, f) => a + Number(f.total || 0), 0))}</b></span>
     <span>Pedidas a Laudus: <b>${cuenta((f) => f.estado === "pedida")}</b></span>
     <span>Ingresadas sin tratamiento de pago: <b>${cuenta((f) => f.estado === "ingresada")}</b></span>
     <span>Fondo por rendir: <b>${cuenta((f) => f.destino === "fondo por rendir")}</b></span>
+    <span>En plazo de reclamo en el SII: <b>${FACS.filter((f) => f.pendiente_sii).length}</b></span>
     ${Object.entries(motivos).map(([m, n]) => `<span>${esc(m)}: <b>${n}</b></span>`).join("")}`;
   const estado = (f) => f.cumplida_en ? `<span class="chip">${esc(f.destino || "procesada")}</span>`
     : f.estado === "pedida" ? `<span class="chip falta">pedida · n.º ${esc(f.pedido)}</span>`
@@ -497,8 +498,8 @@ function pintarFacturas() {
     : f.destino ? `<span class="chip falta">${esc(f.destino)}</span>` : '<span class="chip falta">sin clasificar</span>';
   const botones = (f) => !espera(f) ? "" : [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
     .filter(([d]) => d !== f.destino).map(([d, t]) => `<button class="b" data-fac="${f.id}" data-destino="${d}">${t}</button>`).join(" ");
-  $("#f-filas").innerHTML = lista.map((f) => `<tr><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td><td>${esc(f.proveedor)}</td>
-    <td class="num">${pesos(f.total) || "$0"}</td><td>${estado(f)}</td>
+  $("#f-filas").innerHTML = lista.map((f) => `<tr><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td>
+    <td class="num">${pesos(f.total) || "$0"}</td><td>${estado(f)}${f.pendiente_sii ? '<br><span class="chip">en plazo de reclamo</span>' : ""}</td>
     <td>${f.motivo ? `<b>${esc(f.motivo)}</b>${f.detalle ? "<br>" : ""}` : ""}<span class="sub" style="margin:0">${esc(f.detalle || "")}</span></td>
     <td style="white-space:nowrap">${botones(f)}</td></tr>`).join("") || '<tr><td colspan="8" class="vacio">Nada aquí.</td></tr>';
 }
