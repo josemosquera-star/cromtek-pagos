@@ -125,6 +125,7 @@
         <button data-tab="facturas">Facturas <span id="f-n"></span></button>
         <button data-tab="prioridad">Prioridad</button>
         <button data-tab="tablero">Tablero</button>
+        <button data-tab="proveedores">Proveedores</button>
         <button data-tab="propuestas">Propuestas</button>
         <button data-tab="cartola">Cartola</button>
         <button data-tab="comex">Comex</button>
@@ -306,9 +307,22 @@
       </table></div>
     </section>
 
+    <section id="tab-proveedores" class="oculto">
+      <h2>Proveedores</h2>
+      <p class="sub">Una fila general por proveedor. Si sus facturas exentas y afectas se tratan distinto, agrega la fila de esa clase: manda sobre la general en lo que traiga. La cuenta es el número del plan de cuentas (en blanco = se copia de su última factura de esa clase). «Desembolsos» = cobra derechos e IVA de importación por cuenta nuestra: su tarjeta no nace sola con el total de la factura.</p>
+      <div class="filtros">
+        <label>Buscar <input id="pv-buscar" placeholder="nombre o RUT"></label>
+        <button class="b" id="pv-nuevo">Agregar proveedor</button>
+      </div>
+      <div class="tabla"><table>
+        <thead><tr><th>Proveedor</th><th>Clase</th><th>Cuenta</th><th>Plazo (días)</th><th>Forma de pago</th><th>Desembolsos</th><th>Prioridad</th><th></th></tr></thead>
+        <tbody id="pv-filas"></tbody>
+      </table></div>
+    </section>
+
     <section id="tab-propuestas" class="oculto">
       <h2>Propuestas</h2>
-      <p class="sub">Asientos que armó el asistente. Se aprueban en LAUDUSLOCO y el programa del PC los escribe en Laudus.</p>
+      <p class="sub">Asientos que armó el asistente. Aquí solo se miran: se aprueban en cromtek-laudus.</p>
       <div class="filtros">
         <label>Estado <select id="p-estado">
           <option value="borrador">Esperan aprobación</option><option value="aprobada">Aprobadas, por escribir</option>
@@ -421,12 +435,13 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "facturas", "prioridad", "tablero", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "facturas", "prioridad", "tablero", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "facturas") cargarFacturas();
   if (tab === "cartola" && !CARTOLA.length) cargarCartola();
   if (tab === "propuestas") cargarPropuestas();
+  if (tab === "proveedores") cargarProveedores();
   if (tab === "tablero") cargarTablero();
   if (tab === "prioridad") cargarPrioridad();
   if (tab === "historial") cargarHistorial();
@@ -498,7 +513,8 @@ function pintarFacturas() {
     : f.destino ? `<span class="chip falta">${esc(f.destino)}</span>` : '<span class="chip falta">sin clasificar</span>';
   const tratar = (f) => [["ya pagada", "Ya pagada"], ["contra anticipo", "Contra anticipo"], ["por pagar", "Por pagar"], ["pago agrupado", "Pago agrupado"]]
     .map(([d, t]) => `<button class="b" data-fac="${f.id}" data-trat="${d}">${t}</button>`).join(" ");
-  const botones = (f) => !f.cumplida_en && f.estado === "ingresada" ? tratar(f) : !espera(f) ? "" : [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
+  const elegir = (f) => ["sin precedente", "precedentes distintos"].includes(f.motivo) && f.rut ? `<button class="b" data-fac="${f.id}" data-cuenta="${Number(f.exento) > 0 ? "exenta" : "afecta"}" data-rut="${esc(f.rut)}">Elegir cuenta</button> ` : "";
+  const botones = (f) => !f.cumplida_en && f.estado === "ingresada" ? tratar(f) + ` <button class="b" data-fac="${f.id}" data-trat="por pagar" data-doc="1">Por pagar · monto del documento</button>` : !espera(f) ? "" : elegir(f) + [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
     .filter(([d]) => d !== f.destino).map(([d, t]) => `<button class="b" data-fac="${f.id}" data-destino="${d}">${t}</button>`).join(" ");
   $("#f-filas").innerHTML = lista.map((f) => `<tr><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td>
     <td class="num">${pesos(f.total) || "$0"}</td><td>${estado(f)}${f.pendiente_sii ? '<br><span class="chip">en plazo de reclamo</span>' : ""}</td>
@@ -507,6 +523,25 @@ function pintarFacturas() {
 }
 $("#f-filas").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-fac]"); if (!b) return;
+  if (b.dataset.cuenta) {
+    const n = prompt(`Número de la cuenta contable para las facturas ${b.dataset.cuenta}s de este proveedor (vale para las siguientes):`); if (!n || !n.trim()) return;
+    b.disabled = true;
+    try {
+      await rpc("pag_condicion_guardar", { p: { rut: b.dataset.rut, clase: b.dataset.cuenta, cuenta: n.trim() } });
+      const r = await rpc("fac_destino", { p_id: Number(b.dataset.fac), p_destino: "pago directo", p_nota: null });
+      aviso("Cuenta guardada. Factura: " + r, "ok"); await cargarFacturas();
+    } catch (e) { aviso(e.message, "error"); b.disabled = false; }
+    return;
+  }
+  if (b.dataset.trat && b.dataset.doc) {
+    const monto = prompt("Monto que cobra el documento (factura más desembolsos), sin puntos:"); if (!monto || !/^\d+$/.test(monto.trim())) return;
+    const vence = prompt("Vencimiento del documento (AAAA-MM-DD):"); if (!vence || !/^\d{4}-\d{2}-\d{2}$/.test(vence.trim())) return;
+    const origen = prompt("¿De dónde sale? (por ejemplo: estado de cuenta DHL 29-12, o el documento)"); if (!origen || !origen.trim()) return;
+    b.disabled = true;
+    try { const r = await rpc("fac_tratamiento", { p_id: Number(b.dataset.fac), p_tratamiento: "por pagar", p_ref: JSON.stringify({ monto: Number(monto.trim()), vence: vence.trim(), origen: origen.trim() }) }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
+    catch (e) { aviso(e.message, "error"); b.disabled = false; }
+    return;
+  }
   if (b.dataset.trat) {
     const trat = b.dataset.trat; let ref = null;
     if (trat === "ya pagada") { ref = prompt("¿Dónde se pagó? El id del movimiento de la cartola, o la rendición:"); if (!ref || !ref.trim()) return; }
@@ -736,6 +771,56 @@ $("#pe-cuenta").addEventListener("change", () => PERSONAL && pintarPersonal());
 $("#pe-viejos").addEventListener("change", () => PERSONAL && pintarPersonal());
 $("#pe-recargar").addEventListener("click", cargarPersonal);
 
+// ---------- proveedores (condiciones por proveedor y clase) ----------
+let PROVS = [];
+async function cargarProveedores() {
+  $("#pv-filas").innerHTML = '<tr><td colspan="8" class="vacio">Cargando…</td></tr>';
+  try {
+    PROVS = await rpc("pag_condiciones");
+    if (!CUENTAS) { try { CUENTAS = {}; (await rpc("pag_cuentas", {})).forEach((c) => { CUENTAS[c.id] = c; }); } catch (e) { CUENTAS = {}; } }
+    pintarProveedores();
+  } catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarProveedores() {
+  const q = $("#pv-buscar").value.trim().toLowerCase().replace(/\./g, "");
+  const orden = { todas: 0, exenta: 1, afecta: 2 };
+  const filas = PROVS.filter((c) => !q || `${c.nombre} ${c.rut}`.toLowerCase().includes(q))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre) || a.rut.localeCompare(b.rut) || orden[a.clase] - orden[b.clase]);
+  const sel = (v, ops) => ops.map(([x, t]) => `<option value="${x}" ${String(v ?? "") === x ? "selected" : ""}>${t}</option>`).join("");
+  $("#pv-filas").innerHTML = filas.map((c) => {
+    const gen = c.clase === "todas", cta = c.cuenta_id && CUENTAS[c.cuenta_id] ? CUENTAS[c.cuenta_id] : null;
+    const tiene = (k) => PROVS.some((x) => x.rut === c.rut && x.clase === k);
+    return `<tr data-rut="${esc(c.rut)}" data-clase="${c.clase}">
+      <td>${gen ? `<b>${esc(c.nombre)}</b><br><span class="mono">${esc(c.rut)}</span>` : ""}</td>
+      <td>${gen ? "general" : `<b>${c.clase}</b>`}</td>
+      <td><input data-k="cuenta" size="9" value="${esc(cta ? cta.numero : c.cuenta_id || "")}" title="${esc(cta ? cta.nombre : "")}" placeholder="${gen ? "la anterior" : "la general"}"></td>
+      <td><input data-k="plazo_dias" size="4" value="${c.plazo_dias ?? ""}" placeholder="${gen ? "" : "general"}"></td>
+      <td><select data-k="forma_pago">${gen ? "" : '<option value="">la general</option>'}${sel(c.forma_pago, [["plazo", "a plazo"], ["inmediato", "inmediato"], ["agrupado", "agrupado mensual"]])}</select></td>
+      <td><select data-k="desembolsos">${sel(c.desembolsos === null || c.desembolsos === undefined ? "" : String(c.desembolsos), [["", gen ? "no" : "la general"], ["true", "sí"], ["false", "no"]])}</select></td>
+      <td>${gen ? `<select data-k="grupo">${sel(c.grupo, [["", "—"], ["P1", "P1"], ["P2", "P2"], ["P3", "P3"]])}</select>` : ""}</td>
+      <td style="white-space:nowrap"><button class="b" data-pv="guardar">Guardar</button>
+        ${gen ? ["exenta", "afecta"].filter((k) => !tiene(k)).map((k) => `<button class="b" data-pv="clase" data-nueva="${k}">+ ${k}</button>`).join(" ") : '<button class="b" data-pv="borrar">Quitar</button>'}</td></tr>`;
+  }).join("") || '<tr><td colspan="8" class="vacio">Nada aquí.</td></tr>';
+}
+$("#pv-buscar").addEventListener("input", pintarProveedores);
+$("#pv-nuevo").addEventListener("click", async () => {
+  const rut = prompt("RUT del proveedor (12345678-9):"); if (!rut || !rut.trim()) return;
+  const nombre = prompt("Nombre del proveedor:"); if (!nombre || !nombre.trim()) return;
+  try { aviso(await rpc("pag_condicion_guardar", { p: { rut: rut.trim(), clase: "todas", nombre: nombre.trim() } }), "ok"); await cargarProveedores(); $("#pv-buscar").value = rut.trim(); pintarProveedores(); }
+  catch (e) { aviso(e.message, "error"); }
+});
+$("#pv-filas").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-pv]"); if (!b) return;
+  const tr = b.closest("tr"), base = { rut: tr.dataset.rut, clase: tr.dataset.clase };
+  let p;
+  if (b.dataset.pv === "clase") p = { rut: base.rut, clase: b.dataset.nueva, forma_pago: "" };
+  else if (b.dataset.pv === "borrar") { if (!confirm("¿Quitar la fila de esta clase? Vuelve a valer la general.")) return; p = { ...base, borrar: true }; }
+  else { p = { ...base }; tr.querySelectorAll("[data-k]").forEach((i) => { p[i.dataset.k] = i.value.trim(); }); if (p.desembolsos === "") p.desembolsos = null; else p.desembolsos = p.desembolsos === "true"; }
+  b.disabled = true;
+  try { aviso(await rpc("pag_condicion_guardar", { p }), "ok"); await cargarProveedores(); }
+  catch (e) { aviso(e.message, "error"); b.disabled = false; }
+});
+
 // ---------- propuestas ----------
 async function cargarPropuestas() {
   $("#props").innerHTML = '<div class="vacio">Cargando…</div>';
@@ -746,7 +831,6 @@ async function cargarPropuestas() {
       try { CUENTAS = {}; (await rpc("pag_cuentas", {})).forEach((c) => { CUENTAS[c.id] = c; }); } catch (e) { CUENTAS = {}; }
     }
     if (!ps.length) { $("#props").innerHTML = '<div class="vacio">No hay propuestas en este estado.</div>'; return; }
-    const puede = YO && YO.rol === "aprobador";
     $("#props").innerHTML = ps.map((p) => {
       const lineas = Array.isArray(p.lineas) ? p.lineas : [];
       return `
@@ -758,12 +842,9 @@ async function cargarPropuestas() {
               ${p.aprobada_por ? ` · aprobó ${esc(p.aprobada_por)}` : ""}${p.motivo ? ` · ${esc(p.motivo)}` : ""}</div>
           </div>
           <div class="acciones">
-            ${p.estado === "borrador" && puede ? `<button class="b verde" data-accion="aprobar">Aprobar</button>
-              <button class="b rojo" data-accion="abrir-rechazo">Rechazar</button>` : `<span class="chip ${p.estado === "rechazada" ? "falta" : ""}">${esc(p.estado)}</span>`}
-            ${p.estado === "aprobada" && puede ? `<button class="b rojo" data-accion="abrir-rechazo">Rechazar</button>` : ""}
+            <span class="chip ${p.estado === "rechazada" ? "falta" : ""}">${esc(p.estado)}</span>
           </div>
         </div>
-        <div class="rechazo"><input placeholder="Motivo del rechazo (obligatorio)"><button class="b rojo" data-accion="rechazar">Confirmar rechazo</button></div>
         <table>
           <thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th>Glosa</th><th>Documento</th><th>Relacionado</th><th>Divisa</th></tr></thead>
           <tbody>${lineas.map((l) => `<tr>
@@ -777,22 +858,6 @@ async function cargarPropuestas() {
   } catch (e) { $("#props").innerHTML = ""; aviso(e.message, "error"); }
 }
 $("#p-estado").addEventListener("change", cargarPropuestas);
-$("#props").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button[data-accion]"); if (!b) return;
-  const caja = b.closest(".prop"), id = Number(caja.dataset.id), huella = caja.dataset.huella;
-  const acc = b.dataset.accion;
-  if (acc === "abrir-rechazo") { caja.querySelector(".rechazo").classList.toggle("abierto"); caja.querySelector(".rechazo input").focus(); return; }
-  b.disabled = true;
-  try {
-    if (acc === "aprobar") { await rpc("pag_aprobar", { p_id: id, p_huella: huella }); aviso(`Propuesta #${id} aprobada. El script la puede escribir.`, "ok"); }
-    if (acc === "rechazar") {
-      const motivo = caja.querySelector(".rechazo input").value.trim();
-      if (!motivo) { aviso("Escribe el motivo del rechazo.", "error"); b.disabled = false; return; }
-      await rpc("pag_rechazar", { p_id: id, p_motivo: motivo }); aviso(`Propuesta #${id} rechazada.`, "ok");
-    }
-    cargarPropuestas();
-  } catch (e) { aviso(e.message, "error"); b.disabled = false; }
-});
 
 // ---------- tablero ----------
 const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"]];
@@ -862,7 +927,7 @@ async function cargarPrioridad() {
   $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
   $("#p-nuevo").classList.toggle("oculto", !(YO && YO.rol === "aprobador"));
   await cargarBenef();
-  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = await rpc("pag_condiciones"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = (await rpc("pag_condiciones")).filter((c) => (c.clase || "todas") === "todas"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function formLimpiar() {
