@@ -122,6 +122,7 @@
       <div class="marca">Pagos<small>Cromtek</small></div>
       <nav>
         <button data-tab="pendientes" class="activo">Pendientes</button>
+        <button data-tab="facturas">Facturas <span id="f-n"></span></button>
         <button data-tab="prioridad">Prioridad</button>
         <button data-tab="tablero">Tablero</button>
         <button data-tab="propuestas">Propuestas</button>
@@ -141,6 +142,22 @@
       <h2>Pendientes</h2>
       <p class="sub">Lo que falta por hacer, contado por tipo. Banco: últimos 45 días.</p>
       <div id="pend"></div>
+    </section>
+
+    <section id="tab-facturas" class="oculto">
+      <h2>Facturas recibidas</h2>
+      <p class="sub">La bandeja de DTE de Laudus. Cada factura termina en un destino: DIN, pago directo, fondo por rendir o rechazada. Lo que la regla no decide queda aquí con el motivo; el botón elige el destino.</p>
+      <div class="filtros">
+        <label>Mostrar <select id="f-ver"><option value="abiertas">Sin procesar</option><option value="decidir">Solo las que esperan un clic</option>
+          <option value="pedidas">Pedidas a Laudus</option><option value="cerradas">Procesadas (15 días)</option><option value="todas">Todas</option></select></label>
+        <label>Buscar <input id="f-buscar" placeholder="proveedor, folio, monto, motivo"></label>
+        <button class="b" id="f-recargar">Actualizar</button>
+      </div>
+      <div class="resumen" id="f-resumen"></div>
+      <div class="tabla"><table>
+        <thead><tr><th>Emisión</th><th>Tipo</th><th>Folio</th><th>Proveedor</th><th class="num">Total</th><th>Estado</th><th>Motivo y detalle</th><th>Destino</th></tr></thead>
+        <tbody id="f-filas"></tbody>
+      </table></div>
     </section>
 
     <section id="tab-cartola" class="oculto">
@@ -388,6 +405,7 @@ async function iniciar() {
   $("#c-hasta").value = hoyISO(); $("#c-desde").value = restarDias(hoyISO(), 60);  // 60 días: con 14 se escondían pendientes de principio de mes
   try { (await rpc("pag_recetas")).forEach((r) => { RECETA[r.codigo] = r; }); } catch (e) { /* sin recetas: se muestra el código */ }
   cargarPendientes();
+  rpc("fac_lista").then((f) => { FACS = f; numFacturas(); }).catch(() => {});
 }
 $("#entrar").addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -403,9 +421,10 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "prioridad", "tablero", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "facturas", "prioridad", "tablero", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
+  if (tab === "facturas") cargarFacturas();
   if (tab === "cartola" && !CARTOLA.length) cargarCartola();
   if (tab === "propuestas") cargarPropuestas();
   if (tab === "tablero") cargarTablero();
@@ -417,7 +436,7 @@ function irA(tab) {
 }
 
 // ---------- pendientes ----------
-const DESTINO = { "Asientos esperando aprobación": ["propuestas", "borrador"], "Aprobados que falta pasar a Laudus": ["propuestas", "aprobada"],
+const DESTINO = { "Facturas recibidas sin procesar": ["facturas", ""], "Asientos esperando aprobación": ["propuestas", "borrador"], "Aprobados que falta pasar a Laudus": ["propuestas", "aprobada"],
   "Egresos sin comprobante · nacionales": ["cartola", "egr-sin"], "Egresos sin comprobante · internacionales": ["cartola", "egr-sin"] };
 async function cargarPendientes() {
   $("#pend").innerHTML = '<div class="vacio">Cargando…</div>';
@@ -443,11 +462,56 @@ async function cargarPendientes() {
     document.querySelectorAll("#pend .tarjeta.link").forEach((t) => t.addEventListener("click", () => {
       const [tab, valor] = DESTINO[t.dataset.tipo];
       if (tab === "propuestas") $("#p-estado").value = valor;
+      if (tab === "facturas") $("#f-ver").value = "abiertas";
       if (tab === "cartola") { $("#c-ver").value = "egr-sin"; CARTOLA = []; }
       irA(tab);
     }));
   } catch (e) { $("#pend").innerHTML = ""; aviso(e.message, "error"); }
 }
+
+// ---------- facturas recibidas ----------
+let FACS = [];
+const numFacturas = () => { const n = FACS.filter((f) => !f.cumplida_en).length; $("#f-n").textContent = FACS.length ? `(${n})` : ""; };
+async function cargarFacturas() {
+  $("#f-filas").innerHTML = '<tr><td colspan="8" class="vacio">Cargando…</td></tr>';
+  try { FACS = await rpc("fac_lista"); numFacturas(); pintarFacturas(); }
+  catch (e) { $("#f-filas").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarFacturas() {
+  const q = $("#f-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#f-ver").value;
+  const abiertas = FACS.filter((f) => !f.cumplida_en);
+  const espera = (f) => !f.cumplida_en && f.estado !== "pedida";
+  const lista = FACS.filter((f) => ver === "todas" || (ver === "abiertas" && !f.cumplida_en) || (ver === "decidir" && espera(f))
+      || (ver === "pedidas" && !f.cumplida_en && f.estado === "pedida") || (ver === "cerradas" && f.cumplida_en))
+    .filter((f) => !q || `${f.proveedor} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""}`.toLowerCase().replace(/\./g, "").includes(q));
+  const cuenta = (fn) => abiertas.filter(fn).length;
+  const motivos = {}; abiertas.filter((f) => f.motivo).forEach((f) => { motivos[f.motivo] = (motivos[f.motivo] || 0) + 1; });
+  $("#f-resumen").innerHTML = `<span>Sin procesar: <b>${abiertas.length} · ${pesos(abiertas.reduce((a, f) => a + Number(f.total || 0), 0))}</b></span>
+    <span>Pedidas a Laudus: <b>${cuenta((f) => f.estado === "pedida")}</b></span>
+    <span>Fondo por rendir: <b>${cuenta((f) => f.destino === "fondo por rendir")}</b></span>
+    ${Object.entries(motivos).map(([m, n]) => `<span>${esc(m)}: <b>${n}</b></span>`).join("")}`;
+  const estado = (f) => f.cumplida_en ? `<span class="chip">${esc(f.destino || "procesada")}</span>`
+    : f.estado === "pedida" ? `<span class="chip falta">pedida · n.º ${esc(f.pedido)}</span>`
+    : f.destino ? `<span class="chip falta">${esc(f.destino)}</span>` : '<span class="chip falta">sin clasificar</span>';
+  const botones = (f) => !espera(f) ? "" : [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
+    .filter(([d]) => d !== f.destino).map(([d, t]) => `<button class="b" data-fac="${f.id}" data-destino="${d}">${t}</button>`).join(" ");
+  $("#f-filas").innerHTML = lista.map((f) => `<tr><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td><td>${esc(f.proveedor)}</td>
+    <td class="num">${pesos(f.total) || "$0"}</td><td>${estado(f)}</td>
+    <td>${f.motivo ? `<b>${esc(f.motivo)}</b>${f.detalle ? "<br>" : ""}` : ""}<span class="sub" style="margin:0">${esc(f.detalle || "")}</span></td>
+    <td style="white-space:nowrap">${botones(f)}</td></tr>`).join("") || '<tr><td colspan="8" class="vacio">Nada aquí.</td></tr>';
+}
+$("#f-filas").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-fac]"); if (!b) return;
+  const destino = b.dataset.destino; let nota = null;
+  if (destino === "rechazada") { nota = prompt("Motivo del rechazo:"); if (!nota || !nota.trim()) return; }
+  if (destino === "fondo por rendir") { nota = prompt("¿De quién es el fondo? (se puede dejar en blanco)"); if (nota === null) return; }
+  b.disabled = true;
+  try { const r = await rpc("fac_destino", { p_id: Number(b.dataset.fac), p_destino: destino, p_nota: nota }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
+  catch (e) { aviso(e.message, "error"); b.disabled = false; }
+});
+$("#f-buscar").addEventListener("input", pintarFacturas);
+$("#f-ver").addEventListener("change", pintarFacturas);
+$("#f-recargar").addEventListener("click", cargarFacturas);
 
 // ---------- cartola ----------
 async function cargarCartola() {
