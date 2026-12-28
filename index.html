@@ -480,7 +480,7 @@ async function cargarFacturas() {
 function pintarFacturas() {
   const q = $("#f-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#f-ver").value;
   const abiertas = FACS.filter((f) => !f.cumplida_en);
-  const espera = (f) => !f.cumplida_en && f.estado !== "pedida";
+  const espera = (f) => !f.cumplida_en && f.estado !== "pedida" && f.estado !== "ingresada";
   const lista = FACS.filter((f) => ver === "todas" || (ver === "abiertas" && !f.cumplida_en) || (ver === "decidir" && espera(f))
       || (ver === "pedidas" && !f.cumplida_en && f.estado === "pedida") || (ver === "cerradas" && f.cumplida_en))
     .filter((f) => !q || `${f.proveedor} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""}`.toLowerCase().replace(/\./g, "").includes(q));
@@ -488,10 +488,12 @@ function pintarFacturas() {
   const motivos = {}; abiertas.filter((f) => f.motivo).forEach((f) => { motivos[f.motivo] = (motivos[f.motivo] || 0) + 1; });
   $("#f-resumen").innerHTML = `<span>Sin procesar: <b>${abiertas.length} · ${pesos(abiertas.reduce((a, f) => a + Number(f.total || 0), 0))}</b></span>
     <span>Pedidas a Laudus: <b>${cuenta((f) => f.estado === "pedida")}</b></span>
+    <span>Ingresadas sin tratamiento de pago: <b>${cuenta((f) => f.estado === "ingresada")}</b></span>
     <span>Fondo por rendir: <b>${cuenta((f) => f.destino === "fondo por rendir")}</b></span>
     ${Object.entries(motivos).map(([m, n]) => `<span>${esc(m)}: <b>${n}</b></span>`).join("")}`;
   const estado = (f) => f.cumplida_en ? `<span class="chip">${esc(f.destino || "procesada")}</span>`
     : f.estado === "pedida" ? `<span class="chip falta">pedida · n.º ${esc(f.pedido)}</span>`
+    : f.estado === "ingresada" ? '<span class="chip falta">ingresada · falta tratamiento de pago</span>' 
     : f.destino ? `<span class="chip falta">${esc(f.destino)}</span>` : '<span class="chip falta">sin clasificar</span>';
   const botones = (f) => !espera(f) ? "" : [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
     .filter(([d]) => d !== f.destino).map(([d, t]) => `<button class="b" data-fac="${f.id}" data-destino="${d}">${t}</button>`).join(" ");
