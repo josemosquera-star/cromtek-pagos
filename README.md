@@ -1,6 +1,6 @@
 # cromtek-pagos
 
-App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, Tablero, Propuestas, Cartola, Comex y Recurrentes.
+App web de Pagos de Cromtek, publicada con GitHub Pages. Las reglas viven en `PAGOSLOCO\REGLAS.md` y en el panel «Reglas»; el código de la base, en `PAGOSLOCO\sql`.
 
 - Toda la información vive en la base (Supabase, esquema `pagos`) y solo se lee o cambia llamando funciones `pagos.pag_*`,
   que primero revisan que el usuario esté autorizado en `pagos.usuarios`.
@@ -16,10 +16,11 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 | Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`) y pide la escritura por la cola (`pag_lau_comprobante`); la aprobación que la escribe es la de LAUDUSLOCO |
 | Prioridad | `pagos.tarjetas` que faltan pagar + `pagos.proveedor_condiciones` (plazo y grupo de cada proveedor) | arrastrar cambia la prioridad (`pag_priorizar`, queda en `tarjeta_eventos`) |
 | Historial | `pagos.tarjetas` en columna `archivado` | `pag_cerrar_registradas()` (corre al abrir Tablero o Prioridad) pasa aquí todo lo escrito en Laudus, con su n.º |
-| Tablero | `pagos.tarjetas` | se mueve a mano o solo (`pag_avanzar`) cuando su propuesta queda escrita |
+| Tablero | vista `pagos.abiertas`: facturas con saldo, obligaciones del mes sin cargo y lo que se le debe a una persona | sola: una fila sale cuando la conciliación encuentra su pago, rendición o documento (`pag_abiertas`) |
+| Pool | lo que no calzó: facturas del SII fuera de Laudus, vencidas sin pago, movimientos sin identificar | `pag_pool`; la cuenta puntual de una factura frenada, con `fac_cuenta` |
 | Cartola | vistas de banco del núcleo | automático |
 | Comex | foto de las cuentas 87 y 28 de Laudus + los comprobantes que escribimos o borramos después de la foto (`pagos.escrituras`), así queda al día sin volver a correr el script; + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | el asistente la pide por la cola de lectura (`pag_lau_cuenta` de la 87 y la 28, y después `pag_lau_foto('comex', ...)`) |
-| Recurrentes | `pagos.recurrentes` | crea las tarjetas de los próximos 35 días |
+| Recurrentes | `pagos.recurrentes`: todas las obligaciones sin factura, con fecha fija o «por evento» | se editan aquí; la conciliación las busca en la cartola por destinatario, monto y período |
 
 ## Funciones
 
@@ -28,7 +29,8 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 - Comex: `pag_comex()` (lo que muestra la pestaña) y `pag_comex_cargar(p)`, que llama `pag_lau_foto('comex', ...)` con lo que trajo la cola; reemplaza la foto anterior.
 - Recurrentes que llegan: `pag_recurrentes_llegaron()` (corre al abrir Tablero o Prioridad). Los que esperan documento (factura_servicio, boleta_honorarios) llegan cuando aparece una factura del mismo proveedor que vence hasta 20 días después del recurrente: la factura queda en P3 y el recurrente se archiva apuntando a ella. Los demás llegan al empezar su mes y pasan a P3. En los dos casos se crea el mes siguiente.
 - Prioridad: `pag_priorizar(id, prioridad)` (P1, P2, P3, apartado, autorizacion o nada = recurrente) y `pag_condiciones()`.
-- Tablero: `pag_tablero`, `pag_mover_tarjeta`, `pag_tarjeta_guardar`, `pag_avanzar`.
+- Tarjetas de Prioridad e Historial: `pag_tablero`, `pag_tarjeta_guardar`, `pag_avanzar`. Tablero: `pag_abiertas`. Pool: `pag_pool`, `fac_cuenta`.
+- Conciliación: `conciliar_reloj()` corre cada minuto; atiende los avisos de los cuatro disparadores y pide las lecturas de Laudus a las 05:50 y a las 18:20. `conciliar_reloj(true)` las pide ahora.
 
 ## Para quien mantiene la base
 
@@ -41,9 +43,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages: pestañas Pendientes, T
 
 Un movimiento del banco queda amarrado (`pagos.conciliacion`) de dos formas:
 - `script`: amarres que dejaron los scripts que se retiraron el 24-12-2026. Lo nuevo entra como `asistente` o `cruce_laudus`.
-- `cruce_laudus`: `pag_lau_cartola('<desde>')` y después `pag_conciliar_cola(array[...], true)` cruzan cada movimiento de Chile, BCI y Scotiabank con las líneas de la cuenta de ese banco en Laudus (8, 405, 469), por monto y lado, la fecha más cercana hasta 15 días; si no hay una línea sola, varias líneas de un mismo comprobante que sumen el movimiento. Toma todo lo que esté en Laudus, entre por donde entre: cobros del agente de cobranza, pagos, traspasos, devoluciones, rebotes, lo ingresado a mano. Solo lee Laudus. Lo que queda sin pareja es lo que de verdad falta en Laudus.
-
-Se corre junto con la foto de Comex, y siempre antes de revisar «Egresos/abonos sin comprobante».
+- `cruce_laudus`: lo hace `conciliar` con cada lectura de Laudus: cruza cada movimiento con las líneas de la cuenta de ese banco, por monto y lado, la fecha más cercana hasta 15 días. Toma todo lo que esté en Laudus, entre por donde entre. Lo que queda sin pareja es lo que de verdad falta en Laudus.
 
 ## Escribir en Laudus: el lote
 
@@ -93,7 +93,7 @@ Todo lo técnico de la API (campos, `orderBy`, errores 422 y sus causas) vive en
 - Precedente primero: cada receta nombra el comprobante de Felipe o Alyson que copia.
 
 ### Después de escribir
-- `pag_lau_cartola('<desde>')` y después `pag_conciliar_cola(array[...], true)`, para que la cartola tome lo nuevo.
+- Nada: la próxima lectura de Laudus toma lo nuevo. Para no esperarla, `select pagos.conciliar_reloj(true)`.
 - Avanzar y cerrar las tarjetas que correspondan.
 
 ## Monday de pagos (dado de baja el 19-12-2026)

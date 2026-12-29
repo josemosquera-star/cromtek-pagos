@@ -17,8 +17,8 @@
   .barra { max-width: 1200px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 18px; }
   .marca { font-weight: 700; letter-spacing: .2px; }
   .marca small { color: var(--suave); font-weight: 500; margin-left: 6px; }
-  nav { display: flex; gap: 4px; flex: 1; }
-  nav button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; font: inherit; color: var(--suave); cursor: pointer; }
+  nav { display: flex; flex-wrap: wrap; gap: 2px; flex: 1; min-width: 0; }
+  nav button { border: 0; background: none; padding: 7px 9px; border-radius: 8px; font: inherit; color: var(--suave); cursor: pointer; }
   nav button.activo { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
   .quien { color: var(--suave); font-size: 13px; display: flex; gap: 10px; align-items: center; }
   main { max-width: 1200px; margin: 0 auto; padding: 22px 20px 60px; }
@@ -123,8 +123,9 @@
       <nav>
         <button data-tab="pendientes" class="activo">Pendientes</button>
         <button data-tab="facturas">Registro <span id="f-n"></span></button>
-        <button data-tab="prioridad">Prioridad</button>
+        <button data-tab="pool">Pool</button>
         <button data-tab="tablero">Tablero</button>
+        <button data-tab="prioridad">Prioridad</button>
         <button data-tab="proveedores">Reglas</button>
         <button data-tab="propuestas">Propuestas</button>
         <button data-tab="cartola">Cartola</button>
@@ -214,16 +215,41 @@
     </section>
 
     <section id="tab-tablero" class="oculto">
-      <h2>Tablero de pagos</h2>
-      <p class="sub">Cada pago avanza solo cuando pasa cada cosa (propuesta armada, aprobada, pagada en el banco). Cuando su comprobante queda escrito en Laudus, pasa a Historial. También se puede arrastrar a mano.</p>
+      <h2>Tablero</h2>
+      <p class="sub">Lo que se debe hoy: facturas abiertas en Laudus, obligaciones sin factura y lo que se le debe a una persona. No se mueve a mano: una fila sale sola cuando aparece su pago, su rendición o su documento.</p>
       <div class="filtros">
-        <label>Buscar <input id="t-buscar" placeholder="título, a quién, monto"></label>
-        <label>Origen <select id="t-origen"><option value="">Todos</option><option value="factura">Facturas</option>
-          <option value="recurrente">Recurrentes</option><option value="monday">Venían de Monday</option><option value="manual">Manuales</option></select></label>
-        <label>Receta <select id="t-receta"><option value="">Todas</option></select></label>
+        <label>Buscar <input id="t-buscar" placeholder="nombre, RUT, folio, monto"></label>
+        <label>Mostrar <select id="t-clase"><option value="">Todo</option><option value="factura">Facturas</option><option value="obligación">Obligaciones sin factura</option><option value="persona">Personas</option></select></label>
         <button class="b" id="t-recargar">Actualizar</button>
       </div>
+      <div class="resumen" id="t-resumen"></div>
       <div class="kanban" id="kanban"></div>
+    </section>
+
+    <section id="tab-pool" class="oculto">
+      <h2>Pool</h2>
+      <p class="sub">Lo que no calzó con nada, ordenado por monto. Los tres números tienen que tender a cero.</p>
+      <div class="resumen" id="o-foto"></div>
+      <div class="tarjetas" id="o-numeros"></div>
+      <div class="filtros" style="margin-top:14px"><label>Buscar <input id="o-buscar" placeholder="proveedor, folio, monto, glosa"></label><button class="b" id="o-recargar">Actualizar</button></div>
+      <div class="seccion" id="o-s1">1 · Facturas del SII que no están en Laudus</div>
+      <p class="sub">La cuenta puntual vale solo para esa factura y no crea una regla. Al guardarla, la factura se pide a Laudus y espera aprobación en cromtek-laudus.</p>
+      <div class="tabla"><table>
+        <thead><tr><th>Emisión</th><th>Proveedor</th><th>Folio</th><th class="num">Total</th><th>Por qué está fuera</th><th>Cuenta puntual</th></tr></thead>
+        <tbody id="o-fuera"></tbody></table></div>
+      <datalist id="o-cuentas"></datalist>
+      <div class="seccion" id="o-s2">2 · Facturas vencidas sin pago ni rendición</div>
+      <div class="tabla"><table>
+        <thead><tr><th>Vence</th><th class="num">Días</th><th>Proveedor</th><th>Folio</th><th class="num">Por pagar</th><th>Cierre esperado</th></tr></thead>
+        <tbody id="o-vencidas"></tbody></table></div>
+      <div class="seccion" id="o-s3">3 · Movimientos del banco sin identificar</div>
+      <div class="tabla"><table>
+        <thead><tr><th>Fecha</th><th>Banco</th><th>Glosa</th><th class="num">Monto</th><th>Podría ser</th></tr></thead>
+        <tbody id="o-mov"></tbody></table></div>
+      <div class="seccion">Para revisar · posibles pagos dobles y facturas cerradas que el proveedor sigue cobrando</div>
+      <div class="tabla"><table>
+        <thead><tr><th>Proveedor</th><th>Folio</th><th class="num">Monto</th><th>Qué pasa</th></tr></thead>
+        <tbody id="o-dobles"></tbody></table></div>
     </section>
 
     <section id="tab-comex" class="oculto">
@@ -286,8 +312,8 @@
 
     <section id="tab-recurrentes" class="oculto">
       <h2>Pagos recurrentes</h2>
-      <p class="sub">Cada período crean su tarjeta en el tablero (hasta 35 días antes del vencimiento).</p>
-      <div class="filtros"><button class="b" id="r-nuevo">Agregar recurrente</button><button class="b" id="r-generar">Crear tarjetas de los próximos 35 días</button></div>
+      <p class="sub">Las obligaciones que no llegan con factura del SII, y los servicios que sí. Las de fecha fija aparecen en el Tablero cada mes hasta que llega su cargo; las «por evento» solo sirven para reconocer sus cargos en la cartola.</p>
+      <div class="filtros"><button class="b" id="r-nuevo">Agregar recurrente</button><button class="b" id="r-generar">Crear tarjetas en Prioridad (35 días)</button></div>
       <form class="form-rec oculto" id="r-form">
         <input type="hidden" name="id">
         <label>Qué <input name="que" required></label>
@@ -295,9 +321,9 @@
         <label>Monto <input name="monto" type="number" min="1" required></label>
         <label>Moneda <select name="moneda"><option>CLP</option><option>US$</option><option>EURO</option><option>UF</option></select></label>
         <label>Monto aproximado <select name="monto_aprox"><option value="false">No</option><option value="true">Sí</option></select></label>
-        <label>Cada <select name="periodicidad"><option>mensual</option><option>quincenal</option><option>semanal</option><option>trimestral</option><option>anual</option></select></label>
+        <label>Cada <select name="periodicidad"><option>mensual</option><option>quincenal</option><option>semanal</option><option>trimestral</option><option>anual</option><option>por evento</option></select></label>
         <label>Día (31 = fin de mes) <input name="dia" type="number" min="1" max="31"></label>
-        <label>Receta <input name="receta" required placeholder="cuota_credito, factura_servicio…"></label>
+        <label>Receta <input name="receta" placeholder="cuota_credito, factura_servicio…"></label>
         <label>Banco <input name="banco"></label>
         <label>Desde (mes) <input name="primer_periodo" type="date" required></label>
         <label>Hasta <input name="hasta" type="date"></label>
@@ -314,7 +340,7 @@
 
     <section id="tab-proveedores" class="oculto">
       <h2>Reglas</h2>
-      <p class="sub">Única fuente de reglas de caso. Una fila por proveedor y clase; la primera es la fila por defecto, para todo proveedor sin fila propia. La forma de cierre es lo que se espera, no una obligación: sirve para el vencimiento y para ordenar candidatos. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
+      <p class="sub">Única fuente de reglas de caso. Una fila por proveedor y clase; «con exento» y «sin exento» separan las facturas afectas según traigan monto exento. La primera es la fila por defecto, para todo proveedor sin fila propia. La forma de cierre es lo que se espera, no una obligación: sirve para el vencimiento y para ordenar candidatos. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
       <div class="filtros">
         <label>Buscar <input id="pv-buscar" placeholder="nombre o RUT"></label>
         <label>Mostrar <select id="pv-ver"><option value="">Todas</option><option value="propuesta">Propuestas</option><option value="vigente">Vigentes</option></select></label>
@@ -443,7 +469,7 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "facturas", "prioridad", "tablero", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "facturas", "pool", "prioridad", "tablero", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "facturas") cargarFacturas();
@@ -451,6 +477,7 @@ function irA(tab) {
   if (tab === "propuestas") cargarPropuestas();
   if (tab === "proveedores") cargarProveedores();
   if (tab === "tablero") cargarTablero();
+  if (tab === "pool") cargarPool();
   if (tab === "prioridad") cargarPrioridad();
   if (tab === "historial") cargarHistorial();
   if (tab === "recurrentes") cargarRecurrentes();
@@ -786,7 +813,7 @@ $("#pv-buscar").addEventListener("input", pintarProveedores);
 $("#pv-ver").addEventListener("change", pintarProveedores);
 $("#pv-nuevo").addEventListener("click", async () => {
   const rut = prompt("RUT del proveedor (12345678-9):"); if (!rut || !rut.trim()) return;
-  const clase = (prompt("Clase: todas, exenta o afecta", "todas") || "").trim().toLowerCase(); if (!clase) return;
+  const clase = (prompt("Clase: todas, exenta, afecta, con exento o sin exento", "todas") || "").trim().toLowerCase(); if (!clase) return;
   const nombre = prompt("Nombre del proveedor:"); if (!nombre || !nombre.trim()) return;
   try { aviso(await rpc("pag_condicion_guardar", { p: { rut: rut.trim(), clase, nombre: nombre.trim() } }), "ok"); await cargarProveedores(); $("#pv-buscar").value = rut.trim(); pintarProveedores(); }
   catch (e) { aviso(e.message, "error"); }
@@ -846,59 +873,72 @@ async function cargarPropuestas() {
 }
 $("#p-estado").addEventListener("change", cargarPropuestas);
 
-// ---------- tablero ----------
-const COLUMNAS = [["llego", "Por pagar"], ["receta", "Receta aplicada"], ["aprobado", "Aprobado"], ["pagado", "Pagado en el banco"]];
-let TARJETAS = [], NOTAS_M = null;
+// ---------- tablero (vista de lo abierto: la arma pagos.abiertas) ----------
+let ABIERTAS = [];
 async function cargarTablero() {
   $("#kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); NOTAS_M = NOTAS_M || await rpc("pag_monday_notas", { p_item: null }); TARJETAS = await rpc("pag_tablero", { p_archivo: false }); await cargarBenef(); pintarTablero(); }
+  try { ABIERTAS = await rpc("pag_abiertas"); pintarTablero(); }
   catch (e) { $("#kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarTablero() {
-  const q = $("#t-buscar").value.trim().toLowerCase(), org = $("#t-origen").value, rec = $("#t-receta").value, hoy = hoyISO();
-  const sr = $("#t-receta");
-  if (sr.options.length <= 1) sr.innerHTML += [...new Set(TARJETAS.map((t) => t.receta).filter(Boolean))].sort()
-      .map((c) => `<option value="${esc(c)}">${esc(RECETA[c] ? RECETA[c].nombre : c)}</option>`).join("");
-  const ver = TARJETAS.filter((t) => (!org || t.origen === org) && (!rec || t.receta === rec) &&
-    (!q || `${t.titulo} ${t.a_quien} ${t.monto} ${t.po || ""} ${t.documento_numero || ""}`.toLowerCase().includes(q.replace(/\./g, ""))));
-  $("#kanban").innerHTML = COLUMNAS.map(([c, nombre]) => {
-    const ts = ver.filter((t) => t.columna === c), tot = ts.reduce((a, t) => a + Number(t.monto || 0), 0);
-    return `<div class="col" data-col="${c}"><h3><span>${nombre}</span><b>${ts.length} · ${pesos(tot)}</b></h3>
-      ${ts.map((t) => `<div class="tj" draggable="true" data-id="${t.id}">
-        <div class="t1">${t.prioridad ? `<span class="tag ${esc(t.prioridad)}">${esc(t.prioridad)}</span>` : ""}${esc(t.titulo)}</div>
-        <div class="t2">${esc(t.a_quien || "")}${t.po ? " · PO " + esc(t.po) : ""}</div>
-        ${t.receta ? `<div class="t2"><span class="tag ${RECETA[t.receta] && RECETA[t.receta].estado !== "aprobada" ? "P1" : ""}" title="${esc(RECETA[t.receta] ? RECETA[t.receta].asiento : "")}">${esc(RECETA[t.receta] ? RECETA[t.receta].nombre : t.receta)}</span></div>` : ""}
-        <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "registrado" ? "vencida" : ""}">${t.vence ? "vence " + fecha(t.vence) : ""}</span>
-          <b>${t.moneda && t.moneda !== "CLP" && t.monto_divisa ? esc(t.moneda) + " " + Number(t.monto_divisa).toLocaleString("es-CL") : pesos(t.monto)}</b></div>
-        ${t.laudus_numeros && t.laudus_numeros.length ? `<div class="t2">${t.laudus_numeros.map((n) => "n.º " + num(n)).join(" · ")}</div>` : ""}
-        ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
-        ${(NOTAS_M || []).filter((m) => String(m.item_id) === String(t.monday_item)).map((m) => `<div class="t2" title="Comentario en Monday, ${fecha(m.creada_en.slice(0, 10))}">💬 ${esc(m.autor)}: ${esc(m.texto)}</div>`).join("")}
-      </div>`).join("")}</div>`;
-  }).join("");
-  document.querySelectorAll(".tj").forEach((el) => {
-    el.addEventListener("dragstart", (ev) => { el.dataset.arrastrada = "1"; ev.dataTransfer.setData("text/plain", el.dataset.id); });
-    el.addEventListener("dragend", () => setTimeout(() => { delete el.dataset.arrastrada; }, 150));
-    el.addEventListener("click", () => {
-      if (el.dataset.arrastrada || !(YO && YO.rol === "aprobador")) return;
-      const t = TARJETAS.find((x) => x.id === Number(el.dataset.id)); if (t) editarTarjeta(t);
-    });
-  });
-  document.querySelectorAll(".col").forEach((col) => {
-    col.addEventListener("dragover", (ev) => { ev.preventDefault(); col.classList.add("sobre"); });
-    col.addEventListener("dragleave", () => col.classList.remove("sobre"));
-    col.addEventListener("drop", async (ev) => {
-      ev.preventDefault(); col.classList.remove("sobre");
-      const id = Number(ev.dataTransfer.getData("text/plain")), destino = col.dataset.col;
-      const t = TARJETAS.find((x) => x.id === id); if (!t || t.columna === destino) return;
-      try { await rpc("pag_mover_tarjeta", { p_id: id, p_columna: destino, p_nota: null }); t.columna = destino; pintarTablero(); }
-      catch (e) { aviso(e.message, "error"); }
-    });
-  });
+  const q = $("#t-buscar").value.trim().toLowerCase().replace(/\./g, ""), clase = $("#t-clase").value, hoy = hoyISO(), semana = enDias(hoy, 7), mes = enDias(hoy, 35);
+  const ver = ABIERTAS.filter((a) => (!clase || a.clase === clase) && (!q || `${a.titulo} ${a.a_quien} ${a.rut || ""} ${a.documento || ""} ${a.monto} ${a.nota || ""}`.toLowerCase().replace(/\./g, "").includes(q)));
+  const suma = (l) => pesos(l.reduce((t, a) => t + Number(a.monto || 0), 0)) || "$0", de = (c) => ver.filter((a) => a.clase === c);
+  $("#t-resumen").innerHTML = `<span>Facturas: <b>${de("factura").length} · ${suma(de("factura"))}</b></span><span>Obligaciones sin factura: <b>${de("obligación").length} · ${suma(de("obligación"))}</b></span>
+    <span>Personas: <b>${de("persona").length} · ${suma(de("persona"))}</b></span>`;
+  const cols = [["Vencido", (a) => a.vence < hoy, "p1"], ["Esta semana", (a) => a.vence >= hoy && a.vence <= semana, "p2"],
+    ["Próximos 35 días", (a) => a.vence > semana && a.vence <= mes, ""], ["Más adelante", (a) => a.vence > mes, ""]];
+  $("#kanban").innerHTML = cols.map(([nombre, f, cls]) => { const l = ver.filter(f);
+    return `<div class="pcol ${cls}"><h3><span>${nombre}</span><b>${l.length} · ${suma(l)}</b></h3>
+      ${l.map((a) => `<div class="ptj" style="cursor:default">
+        <div class="t1">${esc(a.titulo)}</div>
+        <div class="t2">${a.clase === "factura" ? "" : esc(a.a_quien || "") + " "}<span class="mono">${esc(a.rut || "")}</span></div>
+        ${a.forma ? `<div class="t2"><span class="tag">${esc(a.forma)}</span></div>` : ""}
+        <div class="t3"><span class="${a.vence < hoy ? "vencida" : ""}">${a.clase === "persona" ? "desde" : "vence"} ${fecha(a.vence)}</span><b>${a.monto == null ? "sin monto" : (a.aproximado ? "~ " : "") + pesos(a.monto)}</b></div>
+        ${a.nota ? `<div class="t2">${esc(a.nota)}</div>` : ""}</div>`).join("") || '<div class="t2">Nada.</div>'}</div>`; }).join("");
 }
 $("#t-buscar").addEventListener("input", pintarTablero);
-$("#t-origen").addEventListener("change", pintarTablero);
-$("#t-receta").addEventListener("change", pintarTablero);
+$("#t-clase").addEventListener("change", pintarTablero);
 $("#t-recargar").addEventListener("click", cargarTablero);
+
+// ---------- pool (lo que no calzó: lo arma pagos.pag_pool) ----------
+let POOL = null;
+async function cargarPool() {
+  $("#o-numeros").innerHTML = '<div class="vacio">Cargando…</div>';
+  try {
+    if (!CUENTAS) { CUENTAS = {}; (await rpc("pag_cuentas")).forEach((c) => { CUENTAS[c.id] = c; }); }
+    $("#o-cuentas").innerHTML = Object.values(CUENTAS).filter((c) => c.numero).sort((a, b) => a.numero.localeCompare(b.numero)).map((c) => `<option value="${esc(c.numero)}">${esc(c.numero)} ${esc(c.nombre)}</option>`).join("");
+    POOL = await rpc("pag_pool"); pintarPool();
+  } catch (e) { $("#o-numeros").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarPool() {
+  const p = POOL, q = $("#o-buscar").value.trim().toLowerCase().replace(/\./g, ""), puede = YO && YO.rol === "aprobador";
+  const pasa = (x) => !q || JSON.stringify(x).toLowerCase().replace(/\./g, "").includes(q), suma = (l, k) => pesos(l.reduce((a, x) => a + Number(x[k] || 0), 0)) || "$0";
+  const hora = (t) => t ? new Date(t).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
+  const vacio = (n) => `<tr><td colspan="${n}" class="vacio">Nada aquí.</td></tr>`;
+  $("#o-foto").innerHTML = `<span>Última conciliación: <b>${hora(p.conciliado)}</b></span><span>Laudus leído: <b>${hora(p.laudus_al)}</b></span><span>Cartola hasta: <b>${fecha(p.cartola_al)}</b></span>${p.error ? `<span class="chip falta">La última lectura de Laudus falló: ${esc(p.error)}</span>` : ""}`;
+  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos, "Movimientos del banco sin identificar", "monto", "o-s3"]]
+    .map(([l, t, k, s]) => `<div class="tarjeta link ${l.length ? "" : "cero"}" data-ir="${s}"><div class="n">${num(l.length)}</div><div class="t">${t}</div><div class="m">${suma(l, k)}</div></div>`).join("");
+  $("#o-fuera").innerHTML = p.fuera.filter(pasa).map((f) => `<tr data-id="${f.id}"><td>${fecha(f.emision)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="mono">${esc(f.folio)}</td><td class="num">${pesos(f.total)}</td>
+    <td>${f.estado === "pedida" ? `<span class="chip">pedida · n.º ${esc(f.pedido)}</span> espera aprobación en cromtek-laudus` : `<b>${esc(f.motivo || "por pedir")}</b>`}<br><span class="sub" style="margin:0">${esc(f.detalle || "")}</span>${f.pista ? `<br><span class="chip falta">${esc(f.pista)}</span>` : ""}</td>
+    <td style="white-space:nowrap">${puede && f.estado !== "pedida" && (!f.motivo || f.motivo === "sin cuenta") ? `<input list="o-cuentas" size="11" placeholder="n.º de cuenta" value="${esc(f.cuenta || "")}"> <button class="b" data-cuenta>Guardar</button>` : esc(f.cuenta || "")}</td></tr>`).join("") || vacio(6);
+  $("#o-vencidas").innerHTML = p.vencidas.filter(pasa).map((f) => `<tr><td>${fecha(f.vence)}</td><td class="num">${num(f.dias)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="mono">${esc(f.folio)}</td>
+    <td class="num">${pesos(f.por_pagar)}${f.por_pagar !== f.total ? `<br><span class="sub" style="margin:0">factura ${pesos(f.total)}</span>` : ""}</td><td>${esc(f.forma || "")}${f.cobra_al ? `<br><span class="sub" style="margin:0">la cobra en su estado de cuenta del ${fecha(f.cobra_al)}</span>` : ""}</td></tr>`).join("") || vacio(6);
+  $("#o-mov").innerHTML = p.movimientos.filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.glosa)}${m.nombre ? `<br><span class="sub" style="margin:0">${esc(m.nombre)}</span>` : ""}</td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
+  $("#o-dobles").innerHTML = p.dobles.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td><b>Posible pago doble:</b> ${esc(d.antes || "")} y después ${esc(d.ref)} del ${fecha(d.fecha)}</td></tr>`)
+    .concat(p.cobradas.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td>Aquí está cerrada (${esc(d.cierre)}), pero el proveedor la cobra al ${fecha(d.cobra_al)}</td></tr>`)).join("") || vacio(4);
+}
+$("#o-buscar").addEventListener("input", () => POOL && pintarPool());
+$("#o-recargar").addEventListener("click", cargarPool);
+$("#o-numeros").addEventListener("click", (ev) => { const t = ev.target.closest("[data-ir]"); if (t) $("#" + t.dataset.ir).scrollIntoView({ behavior: "smooth", block: "center" }); });
+$("#o-fuera").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-cuenta]"); if (!b) return;
+  const tr = b.closest("tr"), cuenta = tr.querySelector("input").value.trim(); if (!cuenta) { aviso("Escribe el número de la cuenta.", "error"); return; }
+  b.disabled = true;
+  try { const r = await rpc("fac_cuenta", { p_id: Number(tr.dataset.id), p_cuenta: cuenta });
+    aviso(r.estado === "pedida" ? `Pedida a Laudus (n.º ${r.pedido}): espera aprobación en cromtek-laudus.` : `Cuenta guardada, pero sigue frenada: ${r.motivo || r.detalle || ""}`, r.estado === "pedida" ? "ok" : "error"); await cargarPool(); }
+  catch (e) { aviso(e.message, "error"); b.disabled = false; }
+});
 
 // ---------- prioridad ----------
 const PCOLS = [["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
@@ -1083,7 +1123,7 @@ function pintarHistorial() {
   const ver = HIST.filter((t) => !q || `${t.titulo} ${t.a_quien} ${t.monto} ${(t.laudus_numeros || []).join(" ")} ${t.nota || ""}`.toLowerCase().replace(/\./g, "").includes(q));
   $("#h-resumen").innerHTML = `<span>Cerradas: <b>${ver.length} · ${pesos(ver.reduce((a, t) => a + Number(t.monto || 0), 0))}</b></span>`;
   $("#h-filas").innerHTML = ver.map((t) => `<tr><td>${fecha((t.actualizada_en || "").slice(0, 10))}</td><td>${esc(t.titulo)}</td><td>${esc(t.a_quien || "")}</td>
-    <td class="num">${pesos(t.monto)}</td><td>${(t.laudus_numeros || []).map((n) => num(n)).join(" · ") || '<span class="chip falta">cerrada antes de la app</span>'}</td><td>${esc(t.nota || "")}</td></tr>`).join("")
+    <td class="num">${pesos(t.monto)}</td><td>${(t.laudus_numeros || []).map((n) => num(n)).join(" · ") || '<span class="chip falta">sin n.º de Laudus</span>'}</td><td>${esc(t.nota || "")}</td></tr>`).join("")
     || '<tr><td colspan="6" class="vacio">Nada todavía.</td></tr>';
 }
 $("#h-buscar").addEventListener("input", pintarHistorial);
@@ -1126,7 +1166,7 @@ $("#r-form").addEventListener("submit", async (ev) => {
   catch (e) { aviso(e.message, "error"); }
 });
 $("#r-generar").addEventListener("click", async () => {
-  try { const n = await rpc("pag_recurrentes_generar", {}); aviso(`Tarjetas nuevas en el tablero: ${n}.`, "ok"); } catch (e) { aviso(e.message, "error"); }
+  try { const n = await rpc("pag_recurrentes_generar", {}); aviso(`Tarjetas nuevas en Prioridad: ${n}.`, "ok"); } catch (e) { aviso(e.message, "error"); }
 });
 
 iniciar();
