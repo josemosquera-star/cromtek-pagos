@@ -209,7 +209,7 @@
 
     <section id="tab-ingresar" class="oculto">
       <h2>Ingresar al banco</h2>
-      <p class="sub">Las mismas tarjetas de Prioridad, en lista. Cada fila es una transferencia; los montos sobre el límite del banco salen partidos. Ingrésala en el banco y, cuando el banco la confirme, pulsa «Ya la ingresé» una vez. La tarjeta pasa a «En autorización».</p>
+      <p class="sub">Las mismas tarjetas de Prioridad, en lista. Cada fila es una transferencia; si un monto hay que dividirlo, pulsa «Partir». Ingrésala en el banco y, cuando el banco la confirme, pulsa «Ya la ingresé» una vez. La tarjeta pasa a «En autorización».</p>
       <div class="filtros">
         <label>Banco de salida <select id="i-banco"><option value="">Todos</option><option>BCI</option><option>Chile</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
         <label>Columna <select id="i-col"><option value="P1">P1 · Hay que pagar</option><option value="P2">P2 · Pagar pronto</option><option value="P3">P3 · Dentro del plazo</option></select></label>
@@ -1093,7 +1093,7 @@ $("#p-recargar").addEventListener("click", cargarPrioridad);
 
 // ---------- ingresar al banco (la lista de Prioridad para quien crea las transferencias) ----------
 // Se abre directo con #ingresar-bci, #ingresar-chile, #ingresar-scotiabank o #ingresar; con -p2 o -p3 al final, otra columna.
-let INGRESO = null, IFILAS = [], IESPERA = 0;
+let INGRESO = null, IFILAS = [], IESPERA = 0, IPARTIR = new Set();
 const hashIngreso = () => "#ingresar" + ($("#i-banco").value ? "-" + $("#i-banco").value.toLowerCase() : "") + ($("#i-col").value === "P1" ? "" : "-" + $("#i-col").value.toLowerCase());
 function abrirDesdeHash() {
   const p = location.hash.toLowerCase().replace(/^#/, "").split("-"); if (p[0] !== "ingresar") return false;
@@ -1110,7 +1110,7 @@ async function cargarIngreso() {
 }
 const esTesoreria = (t) => /tesorer/i.test(t.a_quien || "");
 const documentoDe = (t) => t.clase === "factura" ? "Factura " + t.documento : t.titulo;
-// un pago mayor que el límite del banco se muestra partido: pedazos del máximo y el resto al final
+// un pago mayor que el límite del banco sale entero; con «Partir» se muestra en pedazos del máximo y el resto al final
 function pedazos(total, banco) {
   const l = INGRESO.limites[banco]; if (!l || total <= l) return [total];
   const r = Array(Math.floor(total / l)).fill(l); if (total % l) r.push(total % l); return r;
@@ -1123,14 +1123,15 @@ function pintarIngreso() {
   // primero lo que quedó a medias: pagos partidos con pedazos sin ingresar
   const medias = new Map(); PTARJ.filter((t) => t.transferencia && INGRESO.partes[t.transferencia] && deBanco(t)).forEach((t) => medias.set(t.transferencia, (medias.get(t.transferencia) || []).concat(t)));
   medias.forEach((g, id) => { const l = INGRESO.partes[id]; if (l.some((x) => !x.ingresada)) l.forEach((x, n) => IFILAS.push({ g, banco: g[0].banco, monto: Number(x.monto), total: Number(g[0].transferencia_total), n, de: l.length, id: x.id, hecha: x.ingresada })); });
-  grupos.forEach((g) => { const total = sumaT(g), l = pedazos(total, g[0].banco); l.forEach((monto, n) => IFILAS.push({ g, banco: g[0].banco, monto, total, n, de: l.length, partes: l })); });
+  grupos.forEach((g) => { const total = sumaT(g), corte = pedazos(total, g[0].banco), llave = g[0].clave, l = IPARTIR.has(llave) ? corte : [total];
+    l.forEach((monto, n) => IFILAS.push({ g, banco: g[0].banco, monto, total, n, de: l.length, partes: l, llave: n === 0 && corte.length > 1 ? llave : null, corte: corte.length })); });
   const sinBanco = ts.filter((t) => !t.banco && !esTesoreria(t)), aparte = ts.filter((t) => deBanco(t) && (esTesoreria(t) || (t.banco && (t.monto == null || t.aproximado))));
   const quien = (t) => `<td>${esc(t.a_quien || "")}</td><td class="mono">${esc(t.rut || "sin RUT")}</td>`, docs = (g) => g.map(documentoDe).map(esc).join(" · "), faltan = IFILAS.filter((x) => !x.hecha);
   const tabla = (cab, filas) => `<div class="tabla"><table><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div>`;
   const opciones = `<option value="">Elegir</option>${[...$("#i-banco").options].filter((o) => o.value).map((o) => `<option>${o.value}</option>`).join("")}`;
   $("#i-lista").innerHTML = `<div class="seccion">Por ingresar${banco ? " desde " + esc(banco) : ""}: ${faltan.length} ${faltan.length === 1 ? "transferencia" : "transferencias"} · ${plata(faltan.reduce((a, x) => a + x.monto, 0))}</div>`
     + (IFILAS.length ? tabla(["N.º", "A quién", "RUT", "Monto", "Sale de", "Paga", ""], IFILAS.map((x, i) => `<tr data-i="${i}"><td>${i + 1}</td>${quien(x.g[0])}<td class="num"><b>${pesos(x.monto)}</b></td><td>${esc(x.banco)}</td>
-        <td>${docs(x.g)}${x.de > 1 ? `<br><b>pedazo ${x.n + 1} de ${x.de}</b>, total ${pesos(x.total)}` : ""}</td>
+        <td>${docs(x.g)}${x.de > 1 ? `<br><b>pedazo ${x.n + 1} de ${x.de}</b>, total ${pesos(x.total)}` : ""}${x.llave ? ` <button class="b" data-partir="${esc(x.llave)}">${x.de > 1 ? "No partir" : `Partir en ${x.corte} (máximo ${pesos(INGRESO.limites[x.banco])})`}</button>` : ""}</td>
         <td>${x.hecha ? "<b>✔ Ingresada</b>" : `<button class="b primario" data-ingresada aria-label="Ya la ingresé: ${i + 1}, ${esc(x.g[0].a_quien)}, ${pesos(x.monto)}">Ya la ingresé</button>`}</td></tr>`).join("")) : '<div class="vacio">Nada por ingresar con este filtro.</div>')
     + (sinBanco.length ? `<div class="seccion">Sin banco de salida, no ingresar: ${sinBanco.length} · ${plata(sumaT(sinBanco))} <label style="display:inline-flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0">Poner a todas <select data-todas aria-label="Banco de salida para todas">${opciones}</select></label></div>`
         + tabla(["A quién", "RUT", "Monto", "Paga", "Sale de"], sinBanco.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td><select data-banco="${esc(t.clave)}" aria-label="Banco de salida de ${esc(t.titulo)}">${opciones}</select></td></tr>`).join("")) : "")
@@ -1150,6 +1151,8 @@ function pintarAutorizacion() {
 }
 $("#i-lista").addEventListener("click", async (ev) => {
   const ing = ev.target.closest("[data-ingresada]"), dev = ev.target.closest("[data-devolver]");
+  const par = ev.target.closest("[data-partir]");
+  if (par) { const k = par.dataset.partir; IPARTIR.has(k) ? IPARTIR.delete(k) : IPARTIR.add(k); pintarIngreso(); return; }
   if (ing && Date.now() < IESPERA) return;
   if (ing) {      // un clic, una transferencia: nada se mueve en la tabla (el resultado queda en la misma fila) y los demás botones esperan
     IESPERA = Infinity;
@@ -1157,7 +1160,7 @@ $("#i-lista").addEventListener("click", async (ev) => {
     try {
       if (x.id) await rpc("pag_orden", { p: { accion: "parte", id: x.id } });
       else await rpc("pag_orden", { p: { accion: "autorizar", claves: x.g.map((t) => t.clave), banco: x.banco, total: x.total, ...(x.de > 1 ? { partes: x.partes, parte: x.n + 1 } : {}) } });
-      celda.innerHTML = "<b>✔ Ingresada</b>";
+      celda.innerHTML = "<b>✔ Ingresada</b>"; document.querySelectorAll("#i-lista [data-partir]").forEach((b) => { if (b.dataset.partir === x.g[0].clave) b.remove(); });
       [PTARJ, INGRESO] = await Promise.all([rpc("pag_abiertas"), rpc("pag_orden", { p: { accion: "ingreso" } })]); pintarAutorizacion();
       if (x.de > 1 && !x.id) { const t = PTARJ.find((q) => q.clave === x.g[0].clave), l = t && INGRESO.partes[t.transferencia]; if (l) IFILAS.filter((q) => q.g === x.g).forEach((q) => { q.id = l[q.n].id; }); }
     } catch (e) { celda.innerHTML = `<b>No quedó marcada:</b> ${esc(e.message)}`; }
