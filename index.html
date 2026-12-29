@@ -485,7 +485,7 @@ async function cargarPendientes() {
     document.querySelectorAll("#pend .tarjeta.link").forEach((t) => t.addEventListener("click", () => {
       const [tab, valor] = DESTINO[t.dataset.tipo];
       if (tab === "propuestas") $("#p-estado").value = valor;
-      if (tab === "facturas") $("#f-ver").value = "abiertas";
+      if (tab === "facturas") $("#f-ver").value = "faltan";
       if (tab === "cartola") { $("#c-ver").value = "egr-sin"; CARTOLA = []; }
       irA(tab);
     }));
@@ -502,7 +502,7 @@ async function cargarFacturas() {
   catch (e) { $("#f-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarFacturas() {
-  const q = $("#f-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#f-ver").value;
+  const q = $("#f-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#f-ver").value || "faltan";
   const suma = (l) => pesos(l.reduce((a, f) => a + Number(f.total || 0), 0)) || "$0", de = (e) => FACS.filter((f) => estadoFac(f) === e);
   const fre = de("frenada"), ped = de("pedida"), motivos = {};
   fre.forEach((f) => { const m = f.motivo || "por pedir"; motivos[m] = (motivos[m] || 0) + 1; });
