@@ -270,7 +270,7 @@
 
     <section id="tab-pool" class="oculto">
       <h2>Pool</h2>
-      <p class="sub">Lo que no calzó con nada, ordenado por monto. Los tres números tienen que tender a cero.</p>
+      <p class="sub">Lo que no calzó con nada, ordenado por monto. Los cuatro números tienen que tender a cero.</p>
       <div class="resumen" id="o-foto"></div>
       <div class="tarjetas" id="o-numeros"></div>
       <div class="filtros" style="margin-top:14px"><label>Buscar <input id="o-buscar" placeholder="proveedor, folio, monto, glosa"></label><button class="b" id="o-recargar">Actualizar</button></div>
@@ -293,6 +293,11 @@
       <div class="tabla"><table>
         <thead><tr><th>Fecha</th><th>Banco</th><th>De quién</th><th class="num">Monto</th><th>Podría ser</th></tr></thead>
         <tbody id="o-abonos"></tbody></table></div>
+      <div class="seccion" id="o-s4">4 · Documentos del correo NO LEÍDOS</div>
+      <p class="sub">Llegaron por correo y no se pudieron leer, o no cuadran con su total. No crean tarjetas ni cierran facturas hasta que se lean bien.</p>
+      <div class="tabla"><table>
+        <thead><tr><th>Fecha</th><th>Qué es</th><th>De quién</th><th>Motivo</th><th>Correo</th></tr></thead>
+        <tbody id="o-noleidos"></tbody></table></div>
       <div class="seccion">Para revisar · posibles pagos dobles y facturas cerradas que el proveedor sigue cobrando</div>
       <div class="tabla"><table>
         <thead><tr><th>Proveedor</th><th>Folio</th><th class="num">Monto</th><th>Qué pasa</th></tr></thead>
@@ -836,7 +841,6 @@ const COMO = { transferencia: "Se le transfiere cada factura", conjunto: "Se pag
 function reglaEnPalabras(c) {
   const d = [], det = [], q = (c.quien || "").trim(), agencia = /^agencia/i.test(q), f = PANEL.formas.find((x) => x.codigo === c.forma_cierre);
   if (c.es_agente === true) d.push("No se le paga hasta que llegue el legajo del despacho");
-  if (c.por_documento === true) d.push("Lo decide el documento: si viene en el legajo, la paga el agente de aduana; si viene en su estado de cuenta, se le paga a él, con los impuestos que cobre. Si no viene en ninguno, no se paga todavía");
   if (agencia) d.push("La paga el agente de aduana: espera legajo y no se paga por separado");
   if (c.monto_directo_desde) d.push(`Desde $${num(c.monto_directo_desde)} se paga directo; bajo ese total, espera legajo de aduana`);
   if (c.neto_directo) d.push(`Con neto de $${num(c.neto_directo)} se paga directo; con cualquier otro neto, espera legajo de aduana`);
@@ -855,7 +859,7 @@ function grupoDe(rut) {
   const fs = PANEL.filas.filter((c) => c.rut === rut);
   if (rut === "*") return 0;
   if (fs.some((c) => c.es_agente === true)) return 1;
-  if (fs.some((c) => /^agencia/i.test(c.quien || "") || c.monto_directo_desde || c.neto_directo || c.por_documento)) return 2;
+  if (fs.some((c) => /^agencia/i.test(c.quien || "") || c.monto_directo_desde || c.neto_directo)) return 2;
   return fs.some(diceAlgo) ? 3 : 4;
 }
 function lineaRegla(c) {
@@ -863,13 +867,11 @@ function lineaRegla(c) {
   const antes = prop && PANEL.filas.find((x) => x.rut === c.rut && x.clase === c.clase && x.estado === "vigente" && diceAlgo(x)), ra = antes && reglaEnPalabras(antes);
   const frase = r.dice.join(". ") || (r.det.length ? "Se paga como cualquier proveedor" : "Esta fila no dice nada");
   return `<div class="rlinea ${prop ? "esp" : ""}" data-rut="${esc(c.rut)}" data-clase="${esc(c.clase)}" data-estado="${c.estado}">
-    <div class="cual">${prop ? "Propuesta: todavía no funciona · " : ""}${c.que_es ? `<b>${esc(c.que_es)}</b> · ` : ""}${CLASES[c.clase] || esc(c.clase)}</div>
+    <div class="cual">${prop ? "Propuesta: todavía no funciona · " : ""}${CLASES[c.clase] || esc(c.clase)}</div>
     <div class="dice">${esc(frase)}.</div>${r.det.length ? `<div class="det">${r.det.map(esc).join(" · ")}</div>` : ""}
     ${antes ? `<div class="det">Reemplaza a la de hoy: ${esc([...ra.dice, ...ra.det].join(" · "))}</div>` : ""}${prop && c.respaldo ? `<div class="det">Por qué: ${esc(c.respaldo)}</div>` : ""}
     <div class="campos">
       <label>Es agente de aduana <select data-k="es_agente">${sel(c.es_agente === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label>
-      <label>Lo decide el legajo o el estado de cuenta <select data-k="por_documento">${sel(c.por_documento === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label>
-      <label>Qué son estas facturas <input data-k="que_es" value="${esc(c.que_es || "")}"></label>
       <label>Quién la paga o la rinde <input data-k="quien" value="${esc(c.quien || "")}"></label>
       <label>Cómo se paga <select data-k="forma_cierre">${sel(c.forma_cierre, [["", "sin definir"], ...PANEL.formas.map((f) => [f.codigo, f.nombre])])}</select></label>
       <label>Plazo en días <input data-k="plazo_dias" inputmode="numeric" value="${c.plazo_dias ?? ""}"></label>
@@ -984,8 +986,8 @@ function pintarPool() {
   const hora = (t) => t ? new Date(t).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
   const vacio = (n) => `<tr><td colspan="${n}" class="vacio">Nada aquí.</td></tr>`;
   $("#o-foto").innerHTML = `<span>Última conciliación: <b>${hora(p.conciliado)}</b></span><span>Laudus leído: <b>${hora(p.laudus_al)}</b></span><span>Cartola hasta: <b>${fecha(p.cartola_al)}</b></span>${p.error ? `<span class="chip falta">La última lectura de Laudus falló: ${esc(p.error)}</span>` : ""}`;
-  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos.concat(p.abonos || []), "Movimientos del banco sin identificar (cargos y abonos)", "monto", "o-s3"]]
-    .map(([l, t, k, s]) => `<div class="tarjeta link ${l.length ? "" : "cero"}" data-ir="${s}"><div class="n">${num(l.length)}</div><div class="t">${t}</div><div class="m">${suma(l, k)}</div></div>`).join("");
+  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos.concat(p.abonos || []), "Movimientos del banco sin identificar (cargos y abonos)", "monto", "o-s3"], [p.no_leidas || [], "Documentos del correo NO LEÍDOS", null, "o-s4"]]
+    .map(([l, t, k, s]) => `<div class="tarjeta link ${l.length ? "" : "cero"}" data-ir="${s}"><div class="n">${num(l.length)}</div><div class="t">${t}</div><div class="m">${k ? suma(l, k) : ""}</div></div>`).join("");
   $("#o-fuera").innerHTML = p.fuera.filter(pasa).map((f) => `<tr data-id="${f.id}"><td>${fecha(f.emision)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="mono">${esc(f.folio)}</td><td class="num">${pesos(f.total)}</td>
     <td>${f.estado === "pedida" ? `<span class="chip">pedida · n.º ${esc(f.pedido)}</span> espera aprobación en cromtek-laudus` : `<b>${esc(f.motivo || "por pedir")}</b>`}<br><span class="sub" style="margin:0">${esc(f.detalle || "")}</span>${f.pista ? `<br><span class="chip falta">${esc(f.pista)}</span>` : ""}</td>
     <td style="white-space:nowrap">${puede && f.estado !== "pedida" && (!f.motivo || f.motivo === "sin cuenta") ? `<input list="o-cuentas" size="11" placeholder="n.º de cuenta" value="${esc(f.cuenta || "")}"> <button class="b" data-cuenta>Guardar</button>` : esc(f.cuenta || "")}</td></tr>`).join("") || vacio(6);
@@ -994,6 +996,8 @@ function pintarPool() {
   $("#o-mov").innerHTML = p.movimientos.filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.glosa)}${m.nombre ? `<br><span class="sub" style="margin:0">${esc(m.nombre)}</span>` : ""}</td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
   const DE = { proveedor: "proveedor", persona: "persona de la empresa", prestamista: "prestamista" };
   $("#o-abonos").innerHTML = (p.abonos || []).filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.nombre || m.rut)}<br><span class="sub" style="margin:0">${esc(DE[m.de] || m.de)} · ${esc(m.glosa)}</span></td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
+  const DOC = { "legajo agencia": "Legajo de aduana", "provision agencia": "Provisión de la agencia", "estado de cuenta": "Estado de cuenta", rendicion: "Rendición", "solicitud de fondos": "Solicitud de fondos" };
+  $("#o-noleidos").innerHTML = (p.no_leidas || []).filter(pasa).map((d) => `<tr><td>${fecha(d.fecha)}</td><td>${esc(DOC[d.tipo] || d.tipo)}<br><span class="mono">${esc(d.referencia)}</span></td><td>${esc(d.de)}</td><td><span class="chip falta">NO LEÍDO</span> ${esc(d.motivo)}</td><td>${esc(d.origen || "")}</td></tr>`).join("") || vacio(5);
   $("#o-dobles").innerHTML = p.dobles.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td><b>${d.a_favor ? "Saldo a favor con el proveedor, pago doble:" : "Posible pago doble:"}</b> ${esc(d.antes || "")} y después ${esc(d.ref)} del ${fecha(d.fecha)}</td></tr>`)
     .concat(p.cobradas.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td>Aquí está cerrada (${esc(d.cierre)}), pero el proveedor la cobra al ${fecha(d.cobra_al)}</td></tr>`)).join("") || vacio(4);
 }
@@ -1339,7 +1343,7 @@ function pintarLegajos() {
     || '<tr><td colspan="5" class="vacio">Nada con este filtro.</td></tr>';
   const lista = (titulo, sub, l) => l.length ? `<div class="seccion">${titulo}</div><p class="sub">${sub}</p><div class="tabla"><table><thead><tr><th>Factura</th><th>Emitida</th><th class="num">Monto</th><th>Nota</th></tr></thead><tbody>${l.map((f) =>
     `<tr><td>${esc(f.titulo)}</td><td>${fecha(f.fecha)}</td><td class="num">${pesos(f.monto)}</td><td>${f.en_autorizacion ? "<b>En autorización</b> " : ""}${esc(f.nota || "")}</td></tr>`).join("")}</tbody></table></div>` : "";
-  $("#l-sueltas").innerHTML = lista("Esperan legajo de aduana", "Según el panel Reglas van por la agencia y todavía no vienen en un legajo. No se pueden pasar a «En autorización».", LEG.esperan)
+  $("#l-sueltas").innerHTML = lista("Esperan legajo de aduana", "Van por la agencia de aduana y todavía no vienen en un legajo. No se pueden pasar a «En autorización».", LEG.esperan)
     + lista("Se pagan directo", "Flete y otros cobros de los mismos proveedores que no pasan por la agencia.", LEG.directas);
 }
 $("#l-buscar").addEventListener("input", pintarLegajos);
