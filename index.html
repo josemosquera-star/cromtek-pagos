@@ -398,6 +398,7 @@
         <label>Mostrar <select id="pv-ver"><option value="">Todas</option><option value="propuesta">Propuestas</option><option value="vigente">Vigentes</option></select></label>
         <button class="b" id="pv-nuevo">Agregar fila</button>
         <button class="b verde" id="pv-todas">Aceptar todas las propuestas</button>
+        <button class="b" id="pv-sobran" style="display:none"></button>
       </div>
       <div class="resumen" id="pv-resumen"></div>
       <div id="pv-filas"></div>
@@ -841,9 +842,6 @@ const COMO = { transferencia: "Se le transfiere cada factura", conjunto: "Se pag
 function reglaEnPalabras(c) {
   const d = [], det = [], q = (c.quien || "").trim(), agencia = /^agencia/i.test(q), f = PANEL.formas.find((x) => x.codigo === c.forma_cierre);
   if (c.es_agente === true) d.push("No se le paga hasta que llegue el legajo del despacho");
-  if (agencia) d.push("La paga el agente de aduana: espera legajo y no se paga por separado");
-  if (c.monto_directo_desde) d.push(`Desde $${num(c.monto_directo_desde)} se paga directo; bajo ese total, espera legajo de aduana`);
-  if (c.neto_directo) d.push(`Con neto de $${num(c.neto_directo)} se paga directo; con cualquier otro neto, espera legajo de aduana`);
   if (q && !agencia) d.push("La paga o la rinde " + q);
   if (f) (d.length ? det : d).push(d.length ? "Cierre: " + f.nombre.toLowerCase() : COMO[f.codigo] || f.nombre);
   if (c.plazo_dias != null) det.push(c.plazo_dias > 0 ? `Plazo ${c.plazo_dias} ${c.plazo_dias === 1 ? "día" : "días"}` : "Plazo: el mismo día");
@@ -853,13 +851,13 @@ function reglaEnPalabras(c) {
 }
 const diceAlgo = (c) => { const r = reglaEnPalabras(c); return r.dice.length + r.det.length > 0; };
 const GRUPOS = [["Regla general", "Para todo proveedor que no tenga una propia."], ["Agentes de aduana", "Arman el legajo de cada despacho y pagan a terceros por nosotros."],
-  ["Van por la agencia de aduana, en todo o en parte", "Lo que va por la agencia no se paga por separado."], ["Proveedores con regla propia", ""],
+  ["Vienen en los legajos de aduana", "Una sola regla para todos: si la factura viene en un legajo, la paga el agente. Si no, espera 30 días y después se revisa una por una. Lo que diga su fila no cambia eso."], ["Proveedores con regla propia", ""],
   ["Proveedores sin regla", "Nadie ha definido nada para ellos: vale la regla general."]];
 function grupoDe(rut) {
   const fs = PANEL.filas.filter((c) => c.rut === rut);
   if (rut === "*") return 0;
   if (fs.some((c) => c.es_agente === true)) return 1;
-  if (fs.some((c) => /^agencia/i.test(c.quien || "") || c.monto_directo_desde || c.neto_directo)) return 2;
+  if (fs.some((c) => c.en_legajos)) return 2;
   return fs.some(diceAlgo) ? 3 : 4;
 }
 function lineaRegla(c) {
@@ -877,17 +875,20 @@ function lineaRegla(c) {
       <label>Plazo en días <input data-k="plazo_dias" inputmode="numeric" value="${c.plazo_dias ?? ""}"></label>
       <label>N.º de cuenta <input data-k="cuenta" value="${esc(c.cuenta || "")}"></label>
       <label>Trae impuestos de importación <select data-k="desembolsos">${sel(c.desembolsos === true ? "true" : "false", [["false", "no"], ["true", "sí"]])}</select></label>
-      <label>Se paga directo desde este total $ <input data-k="monto_directo_desde" inputmode="numeric" value="${c.monto_directo_desde ? num(c.monto_directo_desde) : ""}"></label>
-      <label>Se paga directo con este neto $ <input data-k="neto_directo" inputmode="numeric" value="${c.neto_directo ? num(c.neto_directo) : ""}"></label>
     </div>
     <div class="bot">${prop && PANEL.edita ? '<button class="b verde" data-pv="aceptar">Aceptar</button>' : ""}<button class="b primario" data-pv="guardar">${PANEL.edita ? "Guardar" : "Proponer"}</button><button class="b" data-editar>Editar</button>${c.rut === "*" && !prop ? "" : '<button class="b" data-pv="borrar">Quitar</button>'}</div></div>`;
 }
+// las filas de quienes vienen en legajos ya no deciden nada. Se conserva la que dice que cobra además los impuestos de importación
+const sobranReglas = () => PANEL.filas.filter((c) => c.en_legajos && c.estado === "vigente" && !c.es_agente && !(c.clase === "sin exento" && c.desembolsos === true));
 let RVACIOS = false;
 function pintarProveedores() {
   const q = $("#pv-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#pv-ver").value;
   const props = PANEL.filas.filter((c) => c.estado === "propuesta");
   $("#pv-todas").style.display = PANEL.edita && props.length ? "" : "none";
   $("#pv-todas").textContent = `Aceptar todas las propuestas (${props.length})`;
+  const sob = sobranReglas();
+  $("#pv-sobran").style.display = PANEL.edita && sob.length ? "" : "none";
+  $("#pv-sobran").textContent = `Quitar las ${sob.length} reglas que ya no se usan`;
   const provs = {};
   PANEL.filas.forEach((c) => { (provs[c.rut] ??= []).push(c); });
   const lista = Object.entries(provs).map(([rut, fs]) => ({ rut, fs, g: grupoDe(rut), nombre: fs.map((c) => c.nombre).sort((a, b) => b.length - a.length)[0], prop: fs.some((c) => c.estado === "propuesta") }))
@@ -917,6 +918,13 @@ $("#pv-nuevo").addEventListener("click", async () => {
 $("#pv-todas").addEventListener("click", async () => {
   if (!confirm("Se aceptan todas las propuestas tal como están. Donde ya había una fila vigente, la propuesta la reemplaza.")) return;
   try { aviso(await rpc("pag_condicion_guardar", { p: { accion: "aceptar_todas" } }), "ok"); await cargarProveedores(); } catch (e) { aviso(e.message, "error"); }
+});
+$("#pv-sobran").addEventListener("click", async (ev) => {
+  const l = sobranReglas(); if (!l.length || !confirm(`Se quitan ${l.length} filas de proveedores que vienen en legajos:\n\n${l.map((c) => `${c.nombre} · ${CLASES[c.clase] || c.clase}`).join("\n")}`)) return;
+  ev.target.disabled = true; let n = 0;
+  try { for (const c of l) { await rpc("pag_condicion_guardar", { p: { accion: "borrar", rut: c.rut, clase: c.clase, estado: "vigente" } }); n++; } aviso(`Listo: ${n} reglas quitadas.`, "ok"); }
+  catch (e) { aviso(`Se quitaron ${n}. ${e.message}`, "error"); }
+  ev.target.disabled = false; await cargarProveedores();
 });
 $("#pv-filas").addEventListener("click", async (ev) => {
   const ed = ev.target.closest("[data-editar]"); if (ed) { ed.textContent = ed.closest(".rlinea").classList.toggle("edita") ? "Cerrar" : "Editar"; return; }
@@ -1082,6 +1090,16 @@ $("#p-quitar").addEventListener("click", async () => {
   catch (e) { $("#p-error").textContent = e.message; $("#p-error").style.color = "var(--rojo)"; }
 });
 
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-revisada]"); if (!b) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const t = PTARJ.find((x) => x.clave === b.dataset.revisada); if (!t) return;
+  if (!confirm(`${t.titulo} · ${pesos(t.monto)}\n\nNo ha venido en ningún legajo de aduana.\n¿Revisaste que el agente de aduana no la cobró y que hay que pagarla directo?`)) return;
+  b.disabled = true;
+  try { await rpc("pag_orden", { p: { accion: "revisar", clave: t.clave } }); aviso("Revisada: ya se puede pagar.", "ok"); await cargarPrioridad(); }
+  catch (e) { aviso(e.message, "error"); b.disabled = false; }
+}, true);
+
 // mover: a una columna y a un lugar. «antes» es la tarjeta sobre la que se soltó.
 async function moverPagos(claves, col, antes) {
   if (col === "autorizacion") return pedirAutorizacion(claves);
@@ -1098,6 +1116,8 @@ function pedirAutorizacion(claves) {
   const ts = claves.map((k) => PTARJ.find((t) => t.clave === k)).filter((t) => t && !t.transferencia); if (!ts.length) return;
   const esperan = ts.filter((t) => t.espera_legajo);
   if (esperan.length) { aviso(`Espera legajo de aduana, no se puede pagar todavía: ${esperan.map((t) => t.titulo).join(", ")}.`, "error"); return; }
+  const rev = ts.filter((t) => t.revisar_legajo);
+  if (rev.length) { aviso(`No ha venido en ningún legajo, revísala antes de pagar: ${rev.map((t) => t.titulo).join(", ")}. En la tarjeta está el botón «Ya la revisé».`, "error"); return; }
   if (ts.some((t) => t.monto == null)) { aviso("Hay una tarjeta sin monto: ábrela y ponle el monto a pagar.", "error"); return; }
   PAUT = ts.map((t) => t.clave);
   const bancos = [...new Set(ts.map((t) => t.banco).filter(Boolean))];
@@ -1119,7 +1139,7 @@ function tarjetaHTML(t) {
     ${puedeMover() && c !== "autorizacion" ? `<input type="checkbox" class="elegir" title="Elegir para mover varias juntas" ${PELEG.has(t.clave) ? "checked" : ""}>` : ""}
     <div class="t1">${esc(t.titulo)}</div>
     <div class="t2">${t.clase === "factura" ? "" : esc(t.a_quien || "")}${t.clase === "manual" && t.documento ? " · " + esc(t.documento) : ""}${c === "autorizacion" && t.banco ? (t.clase === "factura" ? "" : " · ") + esc(t.banco) : ""}</div>
-    ${t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo">espera legajo de aduana</span></div>' : ""}${condTag(t)}
+    ${t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo o se cumplan 30 días">espera legajo de aduana</span></div>' : ""}${t.revisar_legajo ? `<div class="t2"><span class="tag P1" title="Pasaron 30 días y no ha venido en ningún legajo de aduana">no vino en legajo: revisar</span>${puedeMover() && c !== "autorizacion" ? ` <button class="b" data-revisada="${esc(t.clave)}">Ya la revisé</button>` : ""}</div>` : ""}${condTag(t)}
     <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "autorizacion" ? "vencida" : ""}">${!t.vence ? "sin fecha" : (t.clase === "persona" || t.clase === "provisión" ? "desde " : "vence ") + fecha(t.vence)}</span>
       <b>${t.monto == null ? "sin monto" : (t.aproximado ? "~ " : "") + pesos(t.monto)}</b></div>
     ${t.monto_base != null && t.monto !== t.monto_base ? `<div class="t2">Pones ${pesos(t.monto)}; el documento dice ${pesos(t.monto_base)}</div>` : ""}
@@ -1237,7 +1257,7 @@ function pedazos(total, l) {
 }
 function pintarIngreso() {
   const banco = $("#i-banco").value, col = $("#i-col").value, deBanco = (t) => !banco || t.banco === banco;
-  const ts = enColumna(col), listas = ts.filter((t) => t.banco && t.monto != null && !t.aproximado && !t.espera_legajo && !esTesoreria(t) && deBanco(t));
+  const ts = enColumna(col), listas = ts.filter((t) => t.banco && t.monto != null && !t.aproximado && !t.espera_legajo && !t.revisar_legajo && !esTesoreria(t) && deBanco(t));
   const grupos = new Map(); listas.forEach((t) => { const k = $("#i-junta").value && !/^Legajo \d/.test(t.nota || "") ? `${t.banco}|${t.rut || t.a_quien}` : t.clave; grupos.set(k, (grupos.get(k) || []).concat(t)); });
   IFILAS = [];
   // primero lo que quedó a medias: pagos partidos con pedazos sin ingresar
@@ -1245,7 +1265,7 @@ function pintarIngreso() {
   medias.forEach((g, id) => { const l = INGRESO.partes[id]; if (l.some((x) => !x.ingresada)) l.forEach((x, n) => IFILAS.push({ g, banco: g[0].banco, monto: Number(x.monto), total: Number(g[0].transferencia_total), n, de: l.length, id: x.id, hecha: x.ingresada })); });
   grupos.forEach((g) => { const total = sumaT(g), limites = Object.values(INGRESO.limites), llave = g[0].clave, l = pedazos(total, IPARTIR.get(llave));
     l.forEach((monto, n) => IFILAS.push({ g, banco: g[0].banco, monto, total, n, de: l.length, partes: l, llave: n === 0 && total > Math.min(...limites) ? llave : null, sugerido: INGRESO.limites[g[0].banco] || Math.max(...limites) })); });
-  const sinBanco = ts.filter((t) => !t.banco && !t.espera_legajo && !esTesoreria(t)), aparte = ts.filter((t) => deBanco(t) && (t.espera_legajo || esTesoreria(t) || (t.banco && (t.monto == null || t.aproximado))));
+  const sinBanco = ts.filter((t) => !t.banco && !t.espera_legajo && !t.revisar_legajo && !esTesoreria(t)), aparte = ts.filter((t) => deBanco(t) && (t.espera_legajo || t.revisar_legajo || esTesoreria(t) || (t.banco && (t.monto == null || t.aproximado))));
   const quien = (t) => `<td>${esc(t.a_quien || "")}</td><td class="mono">${esc(t.rut || "sin RUT")}</td>`, docs = (g) => g.map(documentoDe).map(esc).join(" · "), faltan = IFILAS.filter((x) => !x.hecha);
   const tabla = (cab, filas) => `<div class="tabla"><table><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div>`;
   const opciones = `<option value="">Elegir</option>${[...$("#i-banco").options].filter((o) => o.value).map((o) => `<option>${o.value}</option>`).join("")}`;
@@ -1255,7 +1275,7 @@ function pintarIngreso() {
         <td>${x.hecha ? "<b>✔ Ingresada</b>" : `<button class="b primario" data-ingresada aria-label="Ya la ingresé: ${i + 1}, ${esc(x.g[0].a_quien)}, ${pesos(x.monto)}">Ya la ingresé</button>`}</td></tr>`).join("")) : '<div class="vacio">Nada por ingresar con este filtro.</div>')
     + (sinBanco.length ? `<div class="seccion">Sin banco de salida, no ingresar: ${sinBanco.length} · ${plata(sumaT(sinBanco))} <label style="display:inline-flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0">Poner a todas <select data-todas aria-label="Banco de salida para todas">${opciones}</select></label></div>`
         + tabla(["A quién", "RUT", "Monto", "Paga", "Sale de"], sinBanco.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td><select data-banco="${esc(t.clave)}" aria-label="Banco de salida de ${esc(t.titulo)}">${opciones}</select></td></tr>`).join("")) : "")
-    + (aparte.length ? `<div class="seccion">No ingresar: ${aparte.length}</div>` + tabla(["A quién", "RUT", "Monto", "Paga", "Por qué"], aparte.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td>${t.espera_legajo ? "Espera legajo de aduana." : esTesoreria(t) ? "Tesorería: no va por transferencia." : t.monto == null ? "No tiene monto." : "El monto es aproximado."}</td></tr>`).join("")) : "")
+    + (aparte.length ? `<div class="seccion">No ingresar: ${aparte.length}</div>` + tabla(["A quién", "RUT", "Monto", "Paga", "Por qué"], aparte.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td>${t.espera_legajo ? "Espera legajo de aduana." : t.revisar_legajo ? "No vino en ningún legajo: revísala en Prioridad." : esTesoreria(t) ? "Tesorería: no va por transferencia." : t.monto == null ? "No tiene monto." : "El monto es aproximado."}</td></tr>`).join("")) : "")
     + '<div id="i-aut"></div>';
   pintarAutorizacion();
 }
@@ -1343,8 +1363,8 @@ function pintarLegajos() {
     || '<tr><td colspan="5" class="vacio">Nada con este filtro.</td></tr>';
   const lista = (titulo, sub, l) => l.length ? `<div class="seccion">${titulo}</div><p class="sub">${sub}</p><div class="tabla"><table><thead><tr><th>Factura</th><th>Emitida</th><th class="num">Monto</th><th>Nota</th></tr></thead><tbody>${l.map((f) =>
     `<tr><td>${esc(f.titulo)}</td><td>${fecha(f.fecha)}</td><td class="num">${pesos(f.monto)}</td><td>${f.en_autorizacion ? "<b>En autorización</b> " : ""}${esc(f.nota || "")}</td></tr>`).join("")}</tbody></table></div>` : "";
-  $("#l-sueltas").innerHTML = lista("Esperan legajo de aduana", "Van por la agencia de aduana y todavía no vienen en un legajo. No se pueden pasar a «En autorización».", LEG.esperan)
-    + lista("Se pagan directo", "Flete y otros cobros de los mismos proveedores que no pasan por la agencia.", LEG.directas);
+  $("#l-sueltas").innerHTML = lista("Esperan legajo de aduana", "De proveedores que vienen en los legajos, con menos de 30 días. No se pueden pasar a «En autorización».", LEG.esperan)
+    + lista("Por revisar", "Cumplieron 30 días sin venir en ningún legajo. Se revisan una por una antes de pagar, con «Ya la revisé» en su tarjeta de Prioridad.", LEG.directas);
 }
 $("#l-buscar").addEventListener("input", pintarLegajos);
 $("#l-que").addEventListener("change", pintarLegajos);
