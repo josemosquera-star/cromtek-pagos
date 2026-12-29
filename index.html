@@ -278,6 +278,11 @@
       <div class="tabla"><table>
         <thead><tr><th>Fecha</th><th>Banco</th><th>Glosa</th><th class="num">Monto</th><th>Podría ser</th></tr></thead>
         <tbody id="o-mov"></tbody></table></div>
+      <div class="seccion">Abonos por explicar · devoluciones de proveedores, plata que devuelve una persona y préstamos</div>
+      <p class="sub">Los abonos de clientes y de factoring no salen aquí: los ve COBROS. Un abono sale de la lista cuando su comprobante queda en Laudus.</p>
+      <div class="tabla"><table>
+        <thead><tr><th>Fecha</th><th>Banco</th><th>De quién</th><th class="num">Monto</th><th>Podría ser</th></tr></thead>
+        <tbody id="o-abonos"></tbody></table></div>
       <div class="seccion">Para revisar · posibles pagos dobles y facturas cerradas que el proveedor sigue cobrando</div>
       <div class="tabla"><table>
         <thead><tr><th>Proveedor</th><th>Folio</th><th class="num">Monto</th><th>Qué pasa</th></tr></thead>
@@ -924,7 +929,7 @@ function pintarPool() {
   const hora = (t) => t ? new Date(t).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
   const vacio = (n) => `<tr><td colspan="${n}" class="vacio">Nada aquí.</td></tr>`;
   $("#o-foto").innerHTML = `<span>Última conciliación: <b>${hora(p.conciliado)}</b></span><span>Laudus leído: <b>${hora(p.laudus_al)}</b></span><span>Cartola hasta: <b>${fecha(p.cartola_al)}</b></span>${p.error ? `<span class="chip falta">La última lectura de Laudus falló: ${esc(p.error)}</span>` : ""}`;
-  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos, "Movimientos del banco sin identificar", "monto", "o-s3"]]
+  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos.concat(p.abonos || []), "Movimientos del banco sin identificar (cargos y abonos)", "monto", "o-s3"]]
     .map(([l, t, k, s]) => `<div class="tarjeta link ${l.length ? "" : "cero"}" data-ir="${s}"><div class="n">${num(l.length)}</div><div class="t">${t}</div><div class="m">${suma(l, k)}</div></div>`).join("");
   $("#o-fuera").innerHTML = p.fuera.filter(pasa).map((f) => `<tr data-id="${f.id}"><td>${fecha(f.emision)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="mono">${esc(f.folio)}</td><td class="num">${pesos(f.total)}</td>
     <td>${f.estado === "pedida" ? `<span class="chip">pedida · n.º ${esc(f.pedido)}</span> espera aprobación en cromtek-laudus` : `<b>${esc(f.motivo || "por pedir")}</b>`}<br><span class="sub" style="margin:0">${esc(f.detalle || "")}</span>${f.pista ? `<br><span class="chip falta">${esc(f.pista)}</span>` : ""}</td>
@@ -932,6 +937,8 @@ function pintarPool() {
   $("#o-vencidas").innerHTML = p.vencidas.filter(pasa).map((f) => `<tr><td>${fecha(f.vence)}</td><td class="num">${num(f.dias)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="mono">${esc(f.folio)}</td>
     <td class="num">${pesos(f.por_pagar)}${f.por_pagar !== f.total ? `<br><span class="sub" style="margin:0">factura ${pesos(f.total)}</span>` : ""}</td><td>${esc(f.forma || "")}${f.cobra_al ? `<br><span class="sub" style="margin:0">la cobra en su estado de cuenta del ${fecha(f.cobra_al)}</span>` : ""}</td></tr>`).join("") || vacio(6);
   $("#o-mov").innerHTML = p.movimientos.filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.glosa)}${m.nombre ? `<br><span class="sub" style="margin:0">${esc(m.nombre)}</span>` : ""}</td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
+  const DE = { proveedor: "proveedor", persona: "persona de la empresa", prestamista: "prestamista" };
+  $("#o-abonos").innerHTML = (p.abonos || []).filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.nombre || m.rut)}<br><span class="sub" style="margin:0">${esc(DE[m.de] || m.de)} · ${esc(m.glosa)}</span></td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
   $("#o-dobles").innerHTML = p.dobles.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td><b>${d.a_favor ? "Saldo a favor con el proveedor, pago doble:" : "Posible pago doble:"}</b> ${esc(d.antes || "")} y después ${esc(d.ref)} del ${fecha(d.fecha)}</td></tr>`)
     .concat(p.cobradas.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td>Aquí está cerrada (${esc(d.cierre)}), pero el proveedor la cobra al ${fecha(d.cobra_al)}</td></tr>`)).join("") || vacio(4);
 }
