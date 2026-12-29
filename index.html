@@ -133,7 +133,7 @@
         <button data-tab="facturas">Registro <span id="f-n"></span></button>
         <button data-tab="pool">Pool</button>
         <button data-tab="prioridad">Prioridad</button>
-        <button data-tab="camaggi">Camaggi</button>
+        <button data-tab="legajos">Legajos de aduana</button>
         <button data-tab="proveedores">Reglas</button>
         <button data-tab="propuestas">Propuestas</button>
         <button data-tab="cartola">Cartola</button>
@@ -224,9 +224,9 @@
       <div id="i-lista"></div>
     </section>
 
-    <section id="tab-camaggi" class="oculto">
-      <h2>Camaggi</h2>
-      <p class="sub">Un legajo por despacho, leído de la factura que Camaggi manda por correo. Se paga una transferencia por legajo. Las facturas de terceros que vienen dentro ya las pagó el agente de aduana: no se pagan de nuevo.</p>
+    <section id="tab-legajos" class="oculto">
+      <h2>Legajos de aduana</h2>
+      <p class="sub">Un legajo por despacho, leído de la factura que el agente de aduana manda por correo. Se paga una transferencia por legajo. Las facturas de terceros que vienen dentro ya las pagó el agente de aduana: no se pagan de nuevo.</p>
       <div class="filtros">
         <label>Buscar <input id="l-buscar" placeholder="despacho, PO, proveedor, folio, monto"></label>
         <label>Mostrar <select id="l-que"><option value="">Todos</option><option value="pend">Por pagar</option><option value="pagado">Pagados</option><option value="ojo">Con algo que revisar</option></select></label>
@@ -234,7 +234,7 @@
       </div>
       <div class="resumen" id="l-resumen"></div>
       <div class="tabla"><table>
-        <thead><tr><th>Despacho</th><th>PO</th><th>Qué viene en el legajo</th><th class="num">A pagar a Camaggi</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Despacho</th><th>PO</th><th>Qué viene en el legajo</th><th class="num">A pagar al agente</th><th>Estado</th></tr></thead>
         <tbody id="l-filas"></tbody></table></div>
       <div id="l-sueltas"></div>
     </section>
@@ -367,7 +367,7 @@
 
     <section id="tab-proveedores" class="oculto">
       <h2>Reglas</h2>
-      <p class="sub">Única fuente de reglas de caso. Una fila por proveedor y clase; «con exento» y «sin exento» separan las facturas afectas según traigan monto exento. La primera es la fila por defecto, para todo proveedor sin fila propia. La forma de cierre es lo que se espera, no una obligación: sirve para el vencimiento y para ordenar candidatos. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
+      <p class="sub">Única fuente de reglas de caso. Una fila por proveedor y clase; «con exento» y «sin exento» separan las facturas afectas según traigan monto exento. La primera es la fila por defecto, para todo proveedor sin fila propia. La forma de cierre es lo que se espera, no una obligación: sirve para el vencimiento y para ordenar candidatos. «Por dónde se paga» decide qué espera legajo de aduana: quien rinde = «agencia de aduana» espera siempre; con «Directo desde» o «Neto fijo directo», solo lo que queda fuera de ese monto. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
       <div class="filtros">
         <label>Buscar <input id="pv-buscar" placeholder="nombre o RUT"></label>
         <label>Mostrar <select id="pv-ver"><option value="">Todas</option><option value="propuesta">Propuestas</option><option value="vigente">Vigentes</option></select></label>
@@ -376,7 +376,7 @@
       </div>
       <div class="resumen" id="pv-resumen"></div>
       <div class="tabla"><table>
-        <thead><tr><th>Proveedor</th><th>Clase</th><th>Estado</th><th>Cuenta</th><th>Forma de cierre esperada</th><th>Plazo (días)</th><th>Quién rinde o a qué tercero</th><th>Desembolsos</th><th class="num">Facturas este mes</th><th></th></tr></thead>
+        <thead><tr><th>Proveedor</th><th>Clase</th><th>Estado</th><th>Cuenta</th><th>Forma de cierre esperada</th><th>Plazo (días)</th><th>Quién rinde o a qué tercero</th><th>Desembolsos</th><th>Por dónde se paga</th><th class="num">Facturas este mes</th><th></th></tr></thead>
         <tbody id="pv-filas"></tbody>
       </table></div>
     </section>
@@ -494,7 +494,7 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === (tab === "ingresar" ? "prioridad" : tab)));
-  ["pendientes", "facturas", "pool", "prioridad", "ingresar", "camaggi", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  ["pendientes", "facturas", "pool", "prioridad", "ingresar", "legajos", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "facturas") cargarFacturas();
@@ -506,7 +506,7 @@ function irA(tab) {
   if (tab === "ingresar") cargarIngreso();
   history.replaceState(null, "", tab === "ingresar" ? hashIngreso() : location.pathname);
   if (tab === "historial") cargarHistorial();
-  if (tab === "camaggi") cargarLegajos();
+  if (tab === "legajos") cargarLegajos();
   if (tab === "recurrentes") cargarRecurrentes();
   if (tab === "comex") cargarComex();
   if (tab === "personal") cargarPersonal();
@@ -808,7 +808,7 @@ $("#pe-recargar").addEventListener("click", cargarPersonal);
 // ---------- reglas (panel: una fila por proveedor y clase) ----------
 let PANEL = { filas: [], formas: [], edita: false };
 async function cargarProveedores() {
-  $("#pv-filas").innerHTML = '<tr><td colspan="10" class="vacio">Cargando…</td></tr>';
+  $("#pv-filas").innerHTML = '<tr><td colspan="11" class="vacio">Cargando…</td></tr>';
   try { PANEL = await rpc("pag_condiciones"); pintarProveedores(); }
   catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
@@ -831,10 +831,13 @@ function pintarProveedores() {
       <td><input data-k="plazo_dias" size="4" value="${c.plazo_dias ?? ""}"></td>
       <td><input data-k="quien" size="18" value="${esc(c.quien || "")}"></td>
       <td><select data-k="desembolsos">${sel(c.desembolsos === true ? "true" : "false", [["false", "no"], ["true", "sí"]])}</select></td>
+      <td style="white-space:nowrap"><label>Es agente de aduana <select data-k="es_agente">${sel(c.es_agente === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label><br>
+        <label title="Desde este total se paga directo; bajo este monto espera legajo de aduana">Directo desde $ <input data-k="monto_directo_desde" size="9" inputmode="numeric" value="${c.monto_directo_desde ? num(c.monto_directo_desde) : ""}"></label><br>
+        <label title="Con este neto se paga directo; con otro neto espera legajo de aduana">Neto fijo directo $ <input data-k="neto_directo" size="9" inputmode="numeric" value="${c.neto_directo ? num(c.neto_directo) : ""}"></label></td>
       <td class="num">${c.n_mes || ""}</td>
       <td style="white-space:nowrap">${prop && PANEL.edita ? '<button class="b verde" data-pv="aceptar">Aceptar</button> ' : ""}<button class="b" data-pv="guardar">${PANEL.edita ? "Guardar" : "Proponer"}</button>
         ${c.rut === "*" && !prop ? "" : '<button class="b" data-pv="borrar">Quitar</button>'}</td></tr>`;
-  }).join("") || '<tr><td colspan="10" class="vacio">Nada aquí.</td></tr>';
+  }).join("") || '<tr><td colspan="11" class="vacio">Nada aquí.</td></tr>';
 }
 $("#pv-buscar").addEventListener("input", pintarProveedores);
 $("#pv-ver").addEventListener("change", pintarProveedores);
@@ -1022,6 +1025,8 @@ async function moverPagos(claves, col, antes) {
 }
 function pedirAutorizacion(claves) {
   const ts = claves.map((k) => PTARJ.find((t) => t.clave === k)).filter((t) => t && !t.transferencia); if (!ts.length) return;
+  const esperan = ts.filter((t) => t.espera_legajo);
+  if (esperan.length) { aviso(`Espera legajo de aduana, no se puede pagar todavía: ${esperan.map((t) => t.titulo).join(", ")}.`, "error"); return; }
   if (ts.some((t) => t.monto == null)) { aviso("Hay una tarjeta sin monto: ábrela y ponle el monto a pagar.", "error"); return; }
   PAUT = ts.map((t) => t.clave);
   const bancos = [...new Set(ts.map((t) => t.banco).filter(Boolean))];
@@ -1043,7 +1048,7 @@ function tarjetaHTML(t) {
     ${puedeMover() && c !== "autorizacion" ? `<input type="checkbox" class="elegir" title="Elegir para mover varias juntas" ${PELEG.has(t.clave) ? "checked" : ""}>` : ""}
     <div class="t1">${esc(t.titulo)}</div>
     <div class="t2">${t.clase === "factura" ? "" : esc(t.a_quien || "")}${t.clase === "manual" && t.documento ? " · " + esc(t.documento) : ""}${c === "autorizacion" && t.banco ? (t.clase === "factura" ? "" : " · ") + esc(t.banco) : ""}</div>
-    ${condTag(t)}
+    ${t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo">espera legajo de aduana</span></div>' : ""}${condTag(t)}
     <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "autorizacion" ? "vencida" : ""}">${!t.vence ? "sin fecha" : (t.clase === "persona" || t.clase === "provisión" ? "desde " : "vence ") + fecha(t.vence)}</span>
       <b>${t.monto == null ? "sin monto" : (t.aproximado ? "~ " : "") + pesos(t.monto)}</b></div>
     ${t.monto_base != null && t.monto !== t.monto_base ? `<div class="t2">Pones ${pesos(t.monto)}; el documento dice ${pesos(t.monto_base)}</div>` : ""}
@@ -1161,15 +1166,15 @@ function pedazos(total, l) {
 }
 function pintarIngreso() {
   const banco = $("#i-banco").value, col = $("#i-col").value, deBanco = (t) => !banco || t.banco === banco;
-  const ts = enColumna(col), listas = ts.filter((t) => t.banco && t.monto != null && !t.aproximado && !esTesoreria(t) && deBanco(t));
-  const grupos = new Map(); listas.forEach((t) => { const k = $("#i-junta").value && !/^Legajo \d/.test(t.nota_pago || "") ? `${t.banco}|${t.rut || t.a_quien}` : t.clave; grupos.set(k, (grupos.get(k) || []).concat(t)); });
+  const ts = enColumna(col), listas = ts.filter((t) => t.banco && t.monto != null && !t.aproximado && !t.espera_legajo && !esTesoreria(t) && deBanco(t));
+  const grupos = new Map(); listas.forEach((t) => { const k = $("#i-junta").value && !/^Legajo \d/.test(t.nota || "") ? `${t.banco}|${t.rut || t.a_quien}` : t.clave; grupos.set(k, (grupos.get(k) || []).concat(t)); });
   IFILAS = [];
   // primero lo que quedó a medias: pagos partidos con pedazos sin ingresar
   const medias = new Map(); PTARJ.filter((t) => t.transferencia && INGRESO.partes[t.transferencia] && deBanco(t)).forEach((t) => medias.set(t.transferencia, (medias.get(t.transferencia) || []).concat(t)));
   medias.forEach((g, id) => { const l = INGRESO.partes[id]; if (l.some((x) => !x.ingresada)) l.forEach((x, n) => IFILAS.push({ g, banco: g[0].banco, monto: Number(x.monto), total: Number(g[0].transferencia_total), n, de: l.length, id: x.id, hecha: x.ingresada })); });
   grupos.forEach((g) => { const total = sumaT(g), limites = Object.values(INGRESO.limites), llave = g[0].clave, l = pedazos(total, IPARTIR.get(llave));
     l.forEach((monto, n) => IFILAS.push({ g, banco: g[0].banco, monto, total, n, de: l.length, partes: l, llave: n === 0 && total > Math.min(...limites) ? llave : null, sugerido: INGRESO.limites[g[0].banco] || Math.max(...limites) })); });
-  const sinBanco = ts.filter((t) => !t.banco && !esTesoreria(t)), aparte = ts.filter((t) => deBanco(t) && (esTesoreria(t) || (t.banco && (t.monto == null || t.aproximado))));
+  const sinBanco = ts.filter((t) => !t.banco && !t.espera_legajo && !esTesoreria(t)), aparte = ts.filter((t) => deBanco(t) && (t.espera_legajo || esTesoreria(t) || (t.banco && (t.monto == null || t.aproximado))));
   const quien = (t) => `<td>${esc(t.a_quien || "")}</td><td class="mono">${esc(t.rut || "sin RUT")}</td>`, docs = (g) => g.map(documentoDe).map(esc).join(" · "), faltan = IFILAS.filter((x) => !x.hecha);
   const tabla = (cab, filas) => `<div class="tabla"><table><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div>`;
   const opciones = `<option value="">Elegir</option>${[...$("#i-banco").options].filter((o) => o.value).map((o) => `<option>${o.value}</option>`).join("")}`;
@@ -1179,7 +1184,7 @@ function pintarIngreso() {
         <td>${x.hecha ? "<b>✔ Ingresada</b>" : `<button class="b primario" data-ingresada aria-label="Ya la ingresé: ${i + 1}, ${esc(x.g[0].a_quien)}, ${pesos(x.monto)}">Ya la ingresé</button>`}</td></tr>`).join("")) : '<div class="vacio">Nada por ingresar con este filtro.</div>')
     + (sinBanco.length ? `<div class="seccion">Sin banco de salida, no ingresar: ${sinBanco.length} · ${plata(sumaT(sinBanco))} <label style="display:inline-flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0">Poner a todas <select data-todas aria-label="Banco de salida para todas">${opciones}</select></label></div>`
         + tabla(["A quién", "RUT", "Monto", "Paga", "Sale de"], sinBanco.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td><select data-banco="${esc(t.clave)}" aria-label="Banco de salida de ${esc(t.titulo)}">${opciones}</select></td></tr>`).join("")) : "")
-    + (aparte.length ? `<div class="seccion">No ingresar: ${aparte.length}</div>` + tabla(["A quién", "RUT", "Monto", "Paga", "Por qué"], aparte.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td>${esTesoreria(t) ? "Tesorería: no va por transferencia." : t.monto == null ? "No tiene monto." : "El monto es aproximado."}</td></tr>`).join("")) : "")
+    + (aparte.length ? `<div class="seccion">No ingresar: ${aparte.length}</div>` + tabla(["A quién", "RUT", "Monto", "Paga", "Por qué"], aparte.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td>${t.espera_legajo ? "Espera legajo de aduana." : esTesoreria(t) ? "Tesorería: no va por transferencia." : t.monto == null ? "No tiene monto." : "El monto es aproximado."}</td></tr>`).join("")) : "")
     + '<div id="i-aut"></div>';
   pintarAutorizacion();
 }
@@ -1246,8 +1251,8 @@ document.addEventListener("dragover", (ev) => {
   }
 });
 
-// ---------- Camaggi: los legajos de la agencia de aduana ----------
-let LEG = { legajos: [], sueltas: [], provisiones: [] };
+// ---------- legajos de aduana ----------
+let LEG = { legajos: [], esperan: [], directas: [] };
 async function cargarLegajos() {
   $("#l-filas").innerHTML = '<tr><td colspan="5" class="vacio">Cargando…</td></tr>';
   try { LEG = await rpc("pag_legajos"); pintarLegajos(); }
@@ -1256,20 +1261,19 @@ async function cargarLegajos() {
 function pintarLegajos() {
   const q = $("#l-buscar").value.trim().toLowerCase().replace(/\./g, ""), que = $("#l-que").value;
   const ver = LEG.legajos.filter((x) => (!que || (que === "ojo" ? x.alertas > 0 : que === "pagado" ? x.estado === "pagado" : x.estado !== "pagado"))
-    && (!q || `${x.despacho} ${x.origen || ""} ${x.factura} ${x.total} ${x.lineas.map((l) => `${l.proveedor} ${l.folio} ${l.monto}`).join(" ")}`.toLowerCase().replace(/\./g, "").includes(q)));
+    && (!q || `${x.despacho} ${x.po || ""} ${x.factura} ${x.total} ${x.lineas.map((l) => `${l.proveedor} ${l.folio} ${l.monto}`).join(" ")}`.toLowerCase().replace(/\./g, "").includes(q)));
   const debe = LEG.legajos.filter((x) => x.estado !== "pagado"), ojo = LEG.legajos.filter((x) => x.alertas > 0).length, suma = (l) => pesos(l.reduce((a, x) => a + Number(x.total), 0)) || "$0";
   $("#l-resumen").innerHTML = `<span>Por pagar: <b>${debe.length} legajos · ${suma(debe)}</b></span><span>Pagados: <b>${LEG.legajos.length - debe.length}</b></span>${ojo ? `<span>Por revisar: <b>${ojo}</b></span>` : ""}`;
-  $("#l-filas").innerHTML = ver.map((x) => `<tr><td><b>${esc(x.despacho)}</b><br><span class="sub" style="margin:0">${fecha(x.fecha)}</span></td><td>${esc((x.origen || "").replace(/^PO /, ""))}</td>
-    <td><table class="interna">${x.lineas.map((l) => `<tr class="${l.alerta ? "ojo" : ""}"><td>${esc(l.proveedor)} · ${esc(l.folio)}${l.glosa && !l.agencia ? `<br><span class="sub" style="margin:0">${esc(l.glosa)}</span>` : ""}</td><td class="num">${pesos(l.monto)}</td>
-      <td>${l.agencia ? "Factura de la agencia" : "Pagada por el agente de aduana"}${l.alerta ? `<br><b>Revisar: ${esc(l.alerta)}</b>` : ""}</td></tr>`).join("")}</table></td>
+  $("#l-filas").innerHTML = ver.map((x) => `<tr><td><b>${esc(x.despacho)}</b><br><span class="sub" style="margin:0">${fecha(x.fecha)}</span></td><td>${esc(x.po || "")}</td>
+    <td><table class="interna">${x.lineas.map((l) => `<tr class="${l.alerta ? "ojo" : ""}"><td>${esc(l.proveedor)} · ${esc(l.folio)}${l.glosa && !l.agente ? `<br><span class="sub" style="margin:0">${esc(l.glosa)}</span>` : ""}</td><td class="num">${pesos(l.monto)}</td>
+      <td>${l.agente ? "Factura del agente" : "Pagada por el agente de aduana"}${l.en_laudus ? "" : " · aún no está en Laudus"}${l.alerta ? `<br><b>Revisar: ${esc(l.alerta)}</b>` : ""}</td></tr>`).join("")}</table></td>
     <td class="num"><b>${pesos(x.total)}</b></td>
     <td>${x.estado === "pagado" ? `✔ Pagado el ${fecha(x.pagado_el)}<br><span class="sub" style="margin:0">${esc(x.respaldo || "")}</span>` : `<b>${esc(x.estado[0].toUpperCase() + x.estado.slice(1))}</b>${x.prioridad ? `<br><span class="sub" style="margin:0">en ${esc(x.prioridad === "apartado" ? "Apartado" : x.prioridad)}</span>` : ""}`}</td></tr>`).join("")
     || '<tr><td colspan="5" class="vacio">Nada con este filtro.</td></tr>';
   const lista = (titulo, sub, l) => l.length ? `<div class="seccion">${titulo}</div><p class="sub">${sub}</p><div class="tabla"><table><thead><tr><th>Factura</th><th>Emitida</th><th class="num">Monto</th><th>Nota</th></tr></thead><tbody>${l.map((f) =>
-    `<tr><td>${esc(f.proveedor)} · ${esc(f.folio)}</td><td>${fecha(f.fecha)}</td><td class="num">${pesos(f.monto)}</td><td>${f.en_autorizacion ? "<b>En autorización</b> " : ""}${esc(f.nota || "")}</td></tr>`).join("")}</tbody></table></div>` : "";
-  $("#l-sueltas").innerHTML = lista("Esperan su legajo", "Van por la agencia y todavía no vienen en una factura de Camaggi.", LEG.sueltas.filter((f) => f.via === "agencia")
-      .concat(LEG.provisiones.map((p) => ({ proveedor: "Provisión de la agencia, despacho", folio: p.despacho, monto: p.monto, fecha: p.fecha, nota: "Se paga cuando llegue la factura" }))))
-    + lista("Se pagan directo", "Flete y otros cobros de los mismos proveedores que no pasan por la agencia.", LEG.sueltas.filter((f) => f.via !== "agencia"));
+    `<tr><td>${esc(f.titulo)}</td><td>${fecha(f.fecha)}</td><td class="num">${pesos(f.monto)}</td><td>${f.en_autorizacion ? "<b>En autorización</b> " : ""}${esc(f.nota || "")}</td></tr>`).join("")}</tbody></table></div>` : "";
+  $("#l-sueltas").innerHTML = lista("Esperan legajo de aduana", "Según el panel Reglas van por la agencia y todavía no vienen en un legajo. No se pueden pasar a «En autorización».", LEG.esperan)
+    + lista("Se pagan directo", "Flete y otros cobros de los mismos proveedores que no pasan por la agencia.", LEG.directas);
 }
 $("#l-buscar").addEventListener("input", pintarLegajos);
 $("#l-que").addEventListener("change", pintarLegajos);
