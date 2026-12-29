@@ -14,9 +14,8 @@ App web de Pagos de Cromtek, publicada con GitHub Pages. Las reglas viven en `PA
 | Pestaña | Datos | Cómo se refresca |
 |---|---|---|
 | Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`) y pide la escritura por la cola (`pag_lau_comprobante`); la aprobación que la escribe es la de LAUDUSLOCO |
-| Prioridad | `pagos.tarjetas` que faltan pagar + `pagos.proveedor_condiciones` (plazo y grupo de cada proveedor) | arrastrar cambia la prioridad (`pag_priorizar`, queda en `tarjeta_eventos`) |
-| Historial | `pagos.tarjetas` en columna `archivado` | `pag_cerrar_registradas()` (corre al abrir Tablero o Prioridad) pasa aquí todo lo escrito en Laudus, con su n.º |
-| Tablero | vista `pagos.abiertas`: facturas con saldo, obligaciones del mes sin cargo y lo que se le debe a una persona | sola: una fila sale cuando la conciliación encuentra su pago, rendición o documento (`pag_abiertas`) |
+| Prioridad | qué tarjetas hay: vista `pagos.abiertas` (facturas con saldo, obligaciones, personas, provisiones y «Nuevo pago»); dónde está cada una: `pagos.ordenes` y `pagos.transferencias` | la lee `pag_abiertas`; mover, ordenar, anotar y dejar en autorización, con `pag_orden`. La conciliación solo cierra tarjetas: nunca les cambia la columna |
+| Historial | vista `pagos.cerradas`, con la evidencia de cada cierre; «Tarjetas anteriores» son las de `pagos.tarjetas` | `pag_abiertas(true)`; las anteriores, `pag_tablero(true)` |
 | Pool | lo que no calzó: facturas del SII fuera de Laudus, vencidas sin pago, movimientos sin identificar | `pag_pool`; la cuenta puntual de una factura frenada, con `fac_cuenta` |
 | Cartola | vistas de banco del núcleo | automático |
 | Comex | foto de las cuentas 87 y 28 de Laudus + los comprobantes que escribimos o borramos después de la foto (`pagos.escrituras`), así queda al día sin volver a correr el script; + amarre PO ↔ DIN de la hoja Embarques (`pagos.embarques_po`) | el asistente la pide por la cola de lectura (`pag_lau_cuenta` de la 87 y la 28, y después `pag_lau_foto('comex', ...)`) |
@@ -27,15 +26,14 @@ App web de Pagos de Cromtek, publicada con GitHub Pages. Las reglas viven en `PA
 - Propuestas: `pag_proponer`, `pag_aprobar(id, huella)`, `pag_rechazar(id, motivo)`, `pag_retirar(id, motivo)` (solo en borrador),
   `pag_desaprobar(id, motivo)` (solo aprobador, y solo si el script todavía no la tomó), `pag_por_escribir`, `pag_tomar`, `pag_escrito`.
 - Comex: `pag_comex()` (lo que muestra la pestaña) y `pag_comex_cargar(p)`, que llama `pag_lau_foto('comex', ...)` con lo que trajo la cola; reemplaza la foto anterior.
-- Recurrentes que llegan: `pag_recurrentes_llegaron()` (corre al abrir Tablero o Prioridad). Los que esperan documento (factura_servicio, boleta_honorarios) llegan cuando aparece una factura del mismo proveedor que vence hasta 20 días después del recurrente: la factura queda en P3 y el recurrente se archiva apuntando a ella. Los demás llegan al empezar su mes y pasan a P3. En los dos casos se crea el mes siguiente.
-- Prioridad: `pag_priorizar(id, prioridad)` (P1, P2, P3, apartado, autorizacion o nada = recurrente) y `pag_condiciones()`.
-- Tarjetas de Prioridad e Historial: `pag_tablero`, `pag_tarjeta_guardar`, `pag_avanzar`. Tablero: `pag_abiertas`. Pool: `pag_pool`, `fac_cuenta`.
-- Conciliación: `conciliar_reloj()` corre cada minuto; atiende los avisos de los cuatro disparadores y pide las lecturas de Laudus a las 05:50 y a las 18:20. `conciliar_reloj(true)` las pide ahora.
+- Prioridad: `pag_abiertas(p_cerradas)` y `pag_orden(p)`, con acción guardar, mover, autorizar, cerrar o a_favor. Condiciones de proveedor: `pag_condiciones()`.
+- Pool: `pag_pool`, `fac_cuenta`. Las funciones de tarjetas anteriores siguen en la base, sin uso en la página salvo `pag_tablero` en el Historial, hasta que Jose dé el visto bueno.
+- Conciliación: `conciliar_reloj()` corre cada minuto; atiende los avisos de los cuatro disparadores y pide las lecturas de Laudus a las 05:50, a las 18:20 y después de una escritura de PAGOS. Lee el banco desde `banco_desde` y cuenta como pendiente desde `banco_pendiente_desde` (`banco.config`). `conciliar_reloj(true)` las pide ahora.
 
 ## Para quien mantiene la base
 
 - Desde el MCP (rol postgres) no hay usuario: las funciones que llaman a `_autorizado()` fallan («Tu usuario no está autorizado»).
-  Se pueden usar `pag_proponer`, `pag_retirar`, `pag_desaprobar`, `pag_tarjeta_guardar` y `pag_avanzar`; para mover tarjetas, `pag_avanzar()`.
+  Se pueden usar `pag_proponer`, `pag_retirar`, `pag_desaprobar` y `pag_orden`.
 - En funciones PL/pgSQL usar `$fn$` como delimitador y `chr(36)` para el signo «$»: con `$$` y un `'$'` adentro, la migración falla con «syntax error at or near from».
 - Las glosas se arman con puntos de miles: `to_char(…,'FM9G999G999')` en la base da comas.
 
@@ -98,7 +96,7 @@ Todo lo técnico de la API (campos, `orderBy`, errores 422 y sus causas) vive en
 
 ## Monday de pagos (dado de baja el 19-12-2026)
 
-Ya no se usa. Lo que servía quedó aquí: las filas activas son tarjetas (columna `monday_item`), los comentarios de las filas están en `pagos.monday_notas` (`pag_monday_notas`) y se ven en cada tarjeta, y la exportación completa de 1.712 filas al 13-12 está en la carpeta PAGOS de Drive (`monday_pagos_legado_2026-12-13.json`, no en este repositorio).
+Ya no se usa. Lo que servía quedó aquí: las filas activas son tarjetas (columna `monday_item`), los comentarios de las filas están en `pagos.monday_notas`, y la exportación completa de 1.712 filas al 13-12 está en la carpeta PAGOS de Drive (`monday_pagos_legado_2026-12-13.json`, no en este repositorio).
 
 ## Comex: prescritos (21-12-2026)
 Las líneas de las cuentas 28 y 87 **sin proveedor** (cierres y aperturas anuales, «Desglose apertura de cuenta 2020») no pertenecen a ningún documento y se anulan entre sí: el total de la cuenta en Laudus está bien. La pestaña Comex las deja fuera si no tienen documento o son anteriores a 2024, y las lista en `prescritos`. Las líneas sin documento anteriores a 2024 tampoco se mezclan con las nuevas del mismo proveedor (un anticipo nuevo sin PO ya no aparece «desde 2020»).
