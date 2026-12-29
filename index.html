@@ -481,6 +481,18 @@ async function rpc(fn, args = {}) {
   if (error) throw new Error(error.message);
   return data;
 }
+// La base entrega hasta 1.000 filas por vez: las listas largas se piden por partes, para que no se corten sin avisar.
+async function rpcTodas(fn, args, orden) {
+  const todas = [];
+  for (let i = 0; ; i += 1000) {
+    let q = sb.rpc(fn, args);
+    orden.forEach(([c, asc]) => { q = q.order(c, { ascending: asc }); });
+    const { data, error } = await q.range(i, i + 999);
+    if (error) throw new Error(error.message);
+    todas.push(...data);
+    if (data.length < 1000) return todas;
+  }
+}
 
 // ---------- sesión ----------
 async function iniciar() {
@@ -624,7 +636,8 @@ $("#f-reintentar").addEventListener("click", async () => {
 async function cargarCartola() {
   $("#c-filas").innerHTML = '<tr><td colspan="7" class="vacio">Cargando…</td></tr>';
   try {
-    CARTOLA = await rpc("pag_cartola", { p_desde: $("#c-desde").value, p_hasta: $("#c-hasta").value, p_banco: null });
+    CARTOLA = (await rpcTodas("pag_cartola", { p_desde: $("#c-desde").value, p_hasta: $("#c-hasta").value, p_banco: null },
+      [["fecha", false], ["banco_laudus", true], ["id", true]])).filter((m) => m.monto);      // sin las líneas de saldo inicial, que van en 0
     const bancos = [...new Set(CARTOLA.map((m) => m.banco).filter(Boolean))].sort();
     const sel = $("#c-banco"), actual = sel.value;
     sel.innerHTML = '<option value="">Todos</option>' + bancos.map((b) => `<option>${esc(b)}</option>`).join("");
@@ -657,7 +670,7 @@ function pintarCartola() {
       <td class="num ing">${m.monto > 0 ? pesos(m.monto) : ""}</td>
       <td class="num egr">${m.monto < 0 ? pesos(-m.monto) : ""}</td>
       <td>${m.comprobantes && m.comprobantes.length ? m.comprobantes.map((n) => `<span class="chip">n.º ${num(n)}</span>`).join("")
-                                                  : m.no_aplica ? `<span class="chip" title="${esc(m.no_aplica)}">no lleva</span>` : '<span class="chip falta">falta</span>'}</td>
+                                                  : m.no_aplica ? `<span class="chip" title="${esc(m.no_aplica)}">${m.no_aplica.startsWith("COBROS") ? "de Cobros" : "no lleva"}</span>` : '<span class="chip falta">falta</span>'}</td>
     </tr>`).join("") : '<tr><td colspan="7" class="vacio">No hay movimientos con ese filtro.</td></tr>';
 }
 $("#c-cargar").addEventListener("click", cargarCartola);
