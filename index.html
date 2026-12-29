@@ -39,16 +39,21 @@
   button.b.verde { background: var(--verde); border-color: var(--verde); color: #fff; }
   button.b.rojo { color: var(--rojo); border-color: #e9c4c1; }
   button.b:disabled { opacity: .5; cursor: default; }
-  /* Reglas: el nombre del proveedor y su regla en palabras quedan fijos a la izquierda al correr la tabla */
-  #tab-proveedores th:first-child, #tab-proveedores td:first-child { position: sticky; left: 0; min-width: 300px; max-width: 340px; border-right: 1px solid var(--linea); }
-  #tab-proveedores td:first-child { background: var(--papel); z-index: 1; }
-  #tab-proveedores tr[data-estado="propuesta"] td:first-child { background: var(--ambar-suave); }
-  #tab-proveedores th:first-child { z-index: 2; }
-  #tab-proveedores .regla { margin-top: 6px; font-size: 13px; }
-  #tab-proveedores .regla.nada { color: var(--suave); }
-  #tab-proveedores tr.grupo td, #tab-proveedores tr.grupo td:first-child { background: #eef1f5; border-right: 0; font-weight: 700; }
-  #tab-proveedores tr.grupo span { font-weight: 400; font-size: 12px; color: var(--suave); }
-  .chip.agente { background: var(--acento); color: #fff; font-weight: 700; }
+  /* Reglas: una ficha por proveedor */
+  .rgrupo { margin: 26px 0 10px; } .rgrupo h3 { margin: 0; font-size: 16px; } .rgrupo h3 small { color: var(--suave); font-weight: 500; }
+  details.rgrupo > summary { cursor: pointer; } details.rgrupo > summary h3 { display: inline; }
+  .rfichas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; align-items: start; margin-top: 10px; }
+  .rficha { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); overflow: hidden; }
+  .rficha.agente { border: 2px solid var(--acento); grid-column: 1 / -1; }
+  .rficha .cab { padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .rficha .cab b { font-size: 15px; } .rficha.agente .cab { background: var(--acento-suave); } .rficha.agente .cab b { font-size: 18px; }
+  .rficha .insignia { background: var(--acento); color: #fff; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+  .rlinea { padding: 11px 16px; border-top: 1px solid var(--linea); }
+  .rlinea.esp { background: var(--ambar-suave); } .rlinea .cual { font-size: 12px; color: var(--suave); } .rlinea.esp .cual { color: var(--ambar); font-weight: 600; }
+  .rlinea .dice { font-size: 15px; } .rlinea .det { font-size: 13px; color: var(--suave); margin-top: 2px; }
+  .rlinea .bot { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .rlinea .bot button { padding: 4px 11px; }
+  .rlinea .campos { display: none; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; } .rlinea.edita .campos { display: grid; }
+  .rlinea .campos input, .rlinea .campos select { width: 100%; } .rlinea [data-pv="guardar"] { display: none; } .rlinea.edita [data-pv="guardar"] { display: inline-block; }
   .tabla { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: auto; box-shadow: var(--sombra); }
   table { border-collapse: collapse; width: 100%; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
@@ -382,7 +387,7 @@
 
     <section id="tab-proveedores" class="oculto">
       <h2>Reglas</h2>
-      <p class="sub">Única fuente de reglas de caso. Una fila por proveedor y clase; «con exento» y «sin exento» separan las facturas afectas según traigan monto exento. Primero va la fila por defecto, después los agentes de aduana, y al final los proveedores sin ninguna regla. La forma de cierre es lo que se espera, no una obligación: sirve para el vencimiento y para ordenar candidatos. «Por dónde se paga» decide qué espera legajo de aduana: quien rinde = «agencia de aduana» espera siempre; con «Directo desde» o «Neto fijo directo», solo lo que queda fuera de ese monto. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
+      <p class="sub">Qué se hace con cada proveedor. Lo amarillo espera tu decisión. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
       <div class="filtros">
         <label>Buscar <input id="pv-buscar" placeholder="nombre o RUT"></label>
         <label>Mostrar <select id="pv-ver"><option value="">Todas</option><option value="propuesta">Propuestas</option><option value="vigente">Vigentes</option></select></label>
@@ -390,10 +395,7 @@
         <button class="b verde" id="pv-todas">Aceptar todas las propuestas</button>
       </div>
       <div class="resumen" id="pv-resumen"></div>
-      <div class="tabla"><table>
-        <thead><tr><th>Proveedor y su regla</th><th>Estado</th><th>Por dónde se paga</th><th>Cuenta</th><th>Forma de cierre esperada</th><th>Plazo (días)</th><th>Quién rinde o a qué tercero</th><th>Desembolsos</th><th class="num">Facturas este mes</th></tr></thead>
-        <tbody id="pv-filas"></tbody>
-      </table></div>
+      <div id="pv-filas"></div>
     </section>
 
     <section id="tab-propuestas" class="oculto">
@@ -823,69 +825,83 @@ $("#pe-recargar").addEventListener("click", cargarPersonal);
 // ---------- reglas (panel: una fila por proveedor y clase) ----------
 let PANEL = { filas: [], formas: [], edita: false };
 async function cargarProveedores() {
-  $("#pv-filas").innerHTML = '<tr><td colspan="9" class="vacio">Cargando…</td></tr>';
+  $("#pv-filas").innerHTML = '<div class="vacio">Cargando…</div>';
   try { PANEL = await rpc("pag_condiciones"); pintarProveedores(); }
   catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 const CLASES = { todas: "Todas sus facturas", afecta: "Facturas afectas", exenta: "Facturas exentas", "con exento": "Afectas con monto exento", "sin exento": "Afectas sin monto exento" };
-// lo que dice la fila, en palabras. Vacío = la fila no tiene ningún dato
+// lo que manda una regla: la frase principal y los detalles. Las dos vacías = la fila no tiene ningún dato
+const COMO = { transferencia: "Se le transfiere cada factura", conjunto: "Se paga en una transferencia que cubre a varios proveedores", rendicion: "Se paga con un fondo por rendir",
+  importacion: "Se paga junto con los impuestos de importación", a_mano: "Se cierra con un comprobante a mano", reembolso: "Se reembolsa a quien la pagó" };
 function reglaEnPalabras(c) {
-  const d = [], q = (c.quien || "").trim(), f = PANEL.formas.find((x) => x.codigo === c.forma_cierre);
-  if (c.es_agente === true) d.push("es agente de aduana, no se le paga hasta que llegue el legajo del despacho");
-  if (/^agencia/i.test(q)) d.push("la paga la agencia de aduana, espera legajo");
-  else if (q) d.push("la rinde o la paga " + q);
-  if (c.monto_directo_desde) d.push(`desde $${num(c.monto_directo_desde)} se paga directo; bajo eso espera legajo de aduana`);
-  if (c.neto_directo) d.push(`con neto $${num(c.neto_directo)} se paga directo; con otro neto espera legajo de aduana`);
-  if (f) d.push("cierre esperado: " + f.nombre.toLowerCase());
-  if (c.plazo_dias != null) d.push(c.plazo_dias > 0 ? `plazo de ${c.plazo_dias} ${c.plazo_dias === 1 ? "día" : "días"}` : "plazo: el mismo día");
-  if (c.cuenta) d.push(`cuenta ${c.cuenta} ${c.cuenta_nombre || ""}`.trim());
-  if (c.desembolsos === true) d.push("puede traer impuestos de importación");
-  return d;
+  const d = [], det = [], q = (c.quien || "").trim(), agencia = /^agencia/i.test(q), f = PANEL.formas.find((x) => x.codigo === c.forma_cierre);
+  if (c.es_agente === true) d.push("No se le paga hasta que llegue el legajo del despacho");
+  if (c.por_documento === true) d.push("Lo decide el documento: si viene en el legajo, la paga el agente de aduana; si viene en su estado de cuenta, se le paga a él, con los impuestos que cobre. Si no viene en ninguno, no se paga todavía");
+  if (agencia) d.push("La paga el agente de aduana: espera legajo y no se paga por separado");
+  if (c.monto_directo_desde) d.push(`Desde $${num(c.monto_directo_desde)} se paga directo; bajo ese total, espera legajo de aduana`);
+  if (c.neto_directo) d.push(`Con neto de $${num(c.neto_directo)} se paga directo; con cualquier otro neto, espera legajo de aduana`);
+  if (q && !agencia) d.push("La paga o la rinde " + q);
+  if (f) (d.length ? det : d).push(d.length ? "Cierre: " + f.nombre.toLowerCase() : COMO[f.codigo] || f.nombre);
+  if (c.plazo_dias != null) det.push(c.plazo_dias > 0 ? `Plazo ${c.plazo_dias} ${c.plazo_dias === 1 ? "día" : "días"}` : "Plazo: el mismo día");
+  if (c.cuenta) det.push(`Cuenta ${c.cuenta} ${c.cuenta_nombre || ""}`.trim());
+  if (c.desembolsos === true && c.forma_cierre !== "importacion") det.push("Puede traer impuestos de importación");
+  return { dice: d, det };
 }
-function sinRegla(c) {
-  const otras = PANEL.filas.some((x) => x.rut === c.rut && x.estado === "vigente" && x !== c && reglaEnPalabras(x).length);
-  return "esta fila está vacía y no hace nada. " + (otras ? "Valen las otras filas de este proveedor." : "Vale la fila por defecto.");
-}
-// los proveedores se separan por lo que manda su regla; todas las filas de un proveedor van juntas, primero las que dicen algo
-const GRUPOS = [["Para todo proveedor sin regla propia", ""], ["Agentes de aduana", "Arman el legajo de cada despacho y pagan a terceros por nosotros."],
-  ["Los paga la agencia de aduana, en todo o en parte", "Lo que va por la agencia espera legajo; no se paga por separado."], ["Proveedores con regla", ""],
-  ["Proveedores sin ninguna regla", "Nadie ha definido nada para ellos: vale la fila por defecto."]];
+const diceAlgo = (c) => { const r = reglaEnPalabras(c); return r.dice.length + r.det.length > 0; };
+const GRUPOS = [["Regla general", "Para todo proveedor que no tenga una propia."], ["Agentes de aduana", "Arman el legajo de cada despacho y pagan a terceros por nosotros."],
+  ["Van por la agencia de aduana, en todo o en parte", "Lo que va por la agencia no se paga por separado."], ["Proveedores con regla propia", ""],
+  ["Proveedores sin regla", "Nadie ha definido nada para ellos: vale la regla general."]];
 function grupoDe(rut) {
   const fs = PANEL.filas.filter((c) => c.rut === rut);
   if (rut === "*") return 0;
   if (fs.some((c) => c.es_agente === true)) return 1;
-  if (fs.some((c) => /^agencia/i.test(c.quien || "") || c.monto_directo_desde || c.neto_directo)) return 2;
-  return fs.some((c) => reglaEnPalabras(c).length) ? 3 : 4;
+  if (fs.some((c) => /^agencia/i.test(c.quien || "") || c.monto_directo_desde || c.neto_directo || c.por_documento)) return 2;
+  return fs.some(diceAlgo) ? 3 : 4;
 }
+function lineaRegla(c) {
+  const prop = c.estado === "propuesta", r = reglaEnPalabras(c), sel = (v, ops) => ops.map(([x, t]) => `<option value="${esc(x)}" ${String(v ?? "") === x ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const antes = prop && PANEL.filas.find((x) => x.rut === c.rut && x.clase === c.clase && x.estado === "vigente" && diceAlgo(x)), ra = antes && reglaEnPalabras(antes);
+  const frase = r.dice.join(". ") || (r.det.length ? "Se paga como cualquier proveedor" : "Esta fila no dice nada");
+  return `<div class="rlinea ${prop ? "esp" : ""}" data-rut="${esc(c.rut)}" data-clase="${esc(c.clase)}" data-estado="${c.estado}">
+    <div class="cual">${prop ? "Propuesta: todavía no funciona · " : ""}${c.que_es ? `<b>${esc(c.que_es)}</b> · ` : ""}${CLASES[c.clase] || esc(c.clase)}</div>
+    <div class="dice">${esc(frase)}.</div>${r.det.length ? `<div class="det">${r.det.map(esc).join(" · ")}</div>` : ""}
+    ${antes ? `<div class="det">Reemplaza a la de hoy: ${esc([...ra.dice, ...ra.det].join(" · "))}</div>` : ""}${prop && c.respaldo ? `<div class="det">Por qué: ${esc(c.respaldo)}</div>` : ""}
+    <div class="campos">
+      <label>Es agente de aduana <select data-k="es_agente">${sel(c.es_agente === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label>
+      <label>Lo decide el legajo o el estado de cuenta <select data-k="por_documento">${sel(c.por_documento === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label>
+      <label>Qué son estas facturas <input data-k="que_es" value="${esc(c.que_es || "")}"></label>
+      <label>Quién la paga o la rinde <input data-k="quien" value="${esc(c.quien || "")}"></label>
+      <label>Cómo se paga <select data-k="forma_cierre">${sel(c.forma_cierre, [["", "sin definir"], ...PANEL.formas.map((f) => [f.codigo, f.nombre])])}</select></label>
+      <label>Plazo en días <input data-k="plazo_dias" inputmode="numeric" value="${c.plazo_dias ?? ""}"></label>
+      <label>N.º de cuenta <input data-k="cuenta" value="${esc(c.cuenta || "")}"></label>
+      <label>Trae impuestos de importación <select data-k="desembolsos">${sel(c.desembolsos === true ? "true" : "false", [["false", "no"], ["true", "sí"]])}</select></label>
+      <label>Se paga directo desde este total $ <input data-k="monto_directo_desde" inputmode="numeric" value="${c.monto_directo_desde ? num(c.monto_directo_desde) : ""}"></label>
+      <label>Se paga directo con este neto $ <input data-k="neto_directo" inputmode="numeric" value="${c.neto_directo ? num(c.neto_directo) : ""}"></label>
+    </div>
+    <div class="bot">${prop && PANEL.edita ? '<button class="b verde" data-pv="aceptar">Aceptar</button>' : ""}<button class="b primario" data-pv="guardar">${PANEL.edita ? "Guardar" : "Proponer"}</button><button class="b" data-editar>Editar</button>${c.rut === "*" && !prop ? "" : '<button class="b" data-pv="borrar">Quitar</button>'}</div></div>`;
+}
+let RVACIOS = false;
 function pintarProveedores() {
   const q = $("#pv-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#pv-ver").value;
   const props = PANEL.filas.filter((c) => c.estado === "propuesta");
   $("#pv-todas").style.display = PANEL.edita && props.length ? "" : "none";
   $("#pv-todas").textContent = `Aceptar todas las propuestas (${props.length})`;
-  $("#pv-resumen").innerHTML = `<span>Vigentes: <b>${PANEL.filas.length - props.length}</b></span><span>Propuestas por revisar: <b>${props.length}</b></span>${PANEL.edita ? "" : "<span>Tu usuario no edita el panel: lo que guardes queda como propuesta.</span>"}`;
-  const sel = (v, ops) => ops.map(([x, t]) => `<option value="${esc(x)}" ${String(v ?? "") === x ? "selected" : ""}>${esc(t)}</option>`).join("");
-  const filas = PANEL.filas.filter((c) => (!ver || c.estado === ver) && (!q || `${c.nombre} ${c.rut}`.toLowerCase().includes(q)));
-  const g = {}, nom = {}; filas.forEach((c) => { g[c.rut] ??= grupoDe(c.rut); nom[c.rut] ??= c.nombre; });
-  const vacia = (c) => reglaEnPalabras(c).length ? 0 : 1;
-  filas.sort((a, b) => g[a.rut] - g[b.rut] || nom[a.rut].localeCompare(nom[b.rut], "es") || a.rut.localeCompare(b.rut) || vacia(a) - vacia(b));
-  $("#pv-filas").innerHTML = filas.map((c, i) => {
-    const cab = i && g[filas[i - 1].rut] === g[c.rut] ? "" : `<tr class="grupo"><td>${GRUPOS[g[c.rut]][0]} (${new Set(filas.filter((x) => g[x.rut] === g[c.rut]).map((x) => x.rut)).size})${GRUPOS[g[c.rut]][1] ? `<br><span>${GRUPOS[g[c.rut]][1]}</span>` : ""}</td><td colspan="8"></td></tr>`;
-    const prop = c.estado === "propuesta", dice = reglaEnPalabras(c);
-    return cab + `<tr data-rut="${esc(c.rut)}" data-clase="${c.clase}" data-estado="${c.estado}"${prop ? ' style="background:var(--ambar-suave)"' : ""}>
-      <td>${g[c.rut] === 1 ? '<span class="chip agente">AGENTE DE ADUANA</span><br>' : ""}<b>${esc(c.nombre)}</b><br><span class="mono">${c.rut === "*" ? "fila por defecto" : esc(c.rut)}</span>
-        <div class="regla${dice.length ? "" : " nada"}">${prop ? "<b>Propuesta, todavía no funciona.</b> " : ""}<b>${CLASES[c.clase] || esc(c.clase)}:</b> ${dice.length ? dice.map(esc).join(" · ") : esc(sinRegla(c))}</div>${prop && c.respaldo ? `<div class="regla nada">Por qué se propone: ${esc(c.respaldo)}</div>` : ""}</td>
-      <td><span class="chip ${prop ? "falta" : ""}">${c.estado}</span><div style="display:grid;gap:6px;margin-top:8px">${prop && PANEL.edita ? '<button class="b verde" data-pv="aceptar">Aceptar</button>' : ""}<button class="b" data-pv="guardar">${PANEL.edita ? "Guardar" : "Proponer"}</button>
-        ${c.rut === "*" && !prop ? "" : '<button class="b" data-pv="borrar">Quitar</button>'}</div></td>
-      <td style="white-space:nowrap"><label>Es agente de aduana <select data-k="es_agente">${sel(c.es_agente === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label>
-        <label title="Desde este total se paga directo; bajo este monto espera legajo de aduana">Directo desde $ <input data-k="monto_directo_desde" size="9" inputmode="numeric" placeholder="no aplica" value="${c.monto_directo_desde ? num(c.monto_directo_desde) : ""}"></label>
-        <label title="Con este neto se paga directo; con otro neto espera legajo de aduana">Neto fijo directo $ <input data-k="neto_directo" size="9" inputmode="numeric" placeholder="no aplica" value="${c.neto_directo ? num(c.neto_directo) : ""}"></label></td>
-      <td><input data-k="cuenta" size="9" placeholder="sin definir" value="${esc(c.cuenta || "")}" title="${esc(c.cuenta_nombre || "")}"><br><span class="sub" style="margin:0">${esc(c.cuenta_nombre || "")}</span></td>
-      <td><select data-k="forma_cierre">${sel(c.forma_cierre, [["", "sin definir"], ...PANEL.formas.map((f) => [f.codigo, f.nombre])])}</select></td>
-      <td><input data-k="plazo_dias" size="8" placeholder="sin definir" value="${c.plazo_dias ?? ""}"></td>
-      <td><input data-k="quien" size="18" placeholder="nadie en especial" value="${esc(c.quien || "")}"></td>
-      <td><select data-k="desembolsos">${sel(c.desembolsos === true ? "true" : "false", [["false", "no"], ["true", "sí"]])}</select></td>
-      <td class="num">${c.n_mes || ""}</td></tr>`;
-  }).join("") || '<tr><td colspan="9" class="vacio">Nada aquí.</td></tr>';
+  const provs = {};
+  PANEL.filas.forEach((c) => { (provs[c.rut] ??= []).push(c); });
+  const lista = Object.entries(provs).map(([rut, fs]) => ({ rut, fs, g: grupoDe(rut), nombre: fs.map((c) => c.nombre).sort((a, b) => b.length - a.length)[0], prop: fs.some((c) => c.estado === "propuesta") }))
+    .filter((p) => (!ver || p.fs.some((c) => c.estado === ver)) && (!q || `${p.fs.map((c) => c.nombre).join(" ")} ${p.rut}`.toLowerCase().includes(q)))
+    .sort((a, b) => a.g - b.g || b.prop - a.prop || a.nombre.localeCompare(b.nombre, "es"));
+  $("#pv-resumen").innerHTML = `<span>Proveedores: <b>${Object.keys(provs).filter((r) => r !== "*").length}</b></span><span>Propuestas por decidir: <b>${props.length}</b></span>${PANEL.edita ? "" : "<span>Tu usuario no edita el panel: lo que guardes queda como propuesta.</span>"}`;
+  const ficha = (p) => {
+    const fs = p.fs.filter((c) => !ver || c.estado === ver), con = fs.filter(diceAlgo).sort((a, b) => (b.estado === "propuesta") - (a.estado === "propuesta") || a.clase.localeCompare(b.clase));
+    return `<div class="rficha ${p.g === 1 ? "agente" : ""}"><div class="cab">${p.g === 1 ? '<span class="insignia">AGENTE DE ADUANA</span>' : ""}<b>${esc(p.nombre)}</b>${p.rut === "*" ? "" : `<span class="mono">${esc(p.rut)}</span>`}</div>${(con.length ? con : fs).map(lineaRegla).join("")}</div>`;
+  };
+  $("#pv-filas").innerHTML = GRUPOS.map(([t, sub], g) => {
+    const ps = lista.filter((p) => p.g === g); if (!ps.length) return "";
+    const cab = `<h3>${t} <small>${g ? ps.length : ""}</small></h3>`, cuerpo = `${sub ? `<div class="sub" style="margin:2px 0 0">${sub}</div>` : ""}<div class="rfichas">${ps.map(ficha).join("")}</div>`;
+    return g === 4 ? `<details class="rgrupo" id="pv-vacios" ${RVACIOS || q ? "open" : ""}><summary>${cab}</summary>${cuerpo}</details>` : `<div class="rgrupo">${cab}${cuerpo}</div>`;
+  }).join("") || '<div class="vacio">Nada aquí.</div>';
+  const v = $("#pv-vacios"); if (v) v.addEventListener("toggle", () => { RVACIOS = v.open; });
 }
 $("#pv-buscar").addEventListener("input", pintarProveedores);
 $("#pv-ver").addEventListener("change", pintarProveedores);
@@ -901,8 +917,9 @@ $("#pv-todas").addEventListener("click", async () => {
   try { aviso(await rpc("pag_condicion_guardar", { p: { accion: "aceptar_todas" } }), "ok"); await cargarProveedores(); } catch (e) { aviso(e.message, "error"); }
 });
 $("#pv-filas").addEventListener("click", async (ev) => {
+  const ed = ev.target.closest("[data-editar]"); if (ed) { ed.textContent = ed.closest(".rlinea").classList.toggle("edita") ? "Cerrar" : "Editar"; return; }
   const b = ev.target.closest("button[data-pv]"); if (!b) return;
-  const tr = b.closest("tr"), p = { rut: tr.dataset.rut, clase: tr.dataset.clase, estado: tr.dataset.estado };
+  const tr = b.closest("[data-rut]"), p = { rut: tr.dataset.rut, clase: tr.dataset.clase, estado: tr.dataset.estado };
   if (b.dataset.pv === "aceptar") p.accion = "aceptar";
   else if (b.dataset.pv === "borrar") { if (!confirm("¿Quitar esta fila?")) return; p.accion = "borrar"; }
   else { tr.querySelectorAll("[data-k]").forEach((i) => { p[i.dataset.k] = i.value.trim(); }); p.desembolsos = p.desembolsos === "true"; }
