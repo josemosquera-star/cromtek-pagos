@@ -101,7 +101,7 @@
   #tab-prioridad { width: min(1800px, 95vw); margin-left: calc(50% - min(1800px, 95vw) / 2); }
   dialog .form-rec { align-items: start; } dialog .form-rec label { align-content: start; } dialog .form-rec input, dialog .form-rec select { width: 100%; box-sizing: border-box; }
   .ptj .t3 { flex-wrap: wrap; gap: 0 8px; } .ptj .t3 > * { white-space: nowrap; }
-  .kanban.prio { grid-template-columns: repeat(7, minmax(210px, 1fr)); }
+  .kanban.prio { grid-template-columns: repeat(8, minmax(210px, 1fr)); }
   .ptj .elegir { float: right; margin: 0 0 4px 6px; } .ptj.antes { border-top: 3px solid var(--acento); } .ptj.elegida { outline: 2px solid var(--acento); }
   .ptj .banco { font-size: 12px; padding: 1px 4px; height: auto; border-radius: 999px; border: 1px solid var(--linea); background: #eef1f5; color: var(--tinta); margin-top: 4px; max-width: 100%; cursor: pointer; } .ptj .banco.falta { border-style: dashed; background: transparent; color: var(--suave); }
   .pcol h3 label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; } #p-elegidas { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; } #p-elegidas.oculto { display: none; }
@@ -213,7 +213,7 @@
 
     <section id="tab-prioridad" class="oculto">
       <h2>Prioridad de pagos</h2>
-      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar. Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
+      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar. Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Antes de eso se busca cada factura en Laudus: la que parece pagada queda en «¿Ya pagada?». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
       <div class="resumen" id="p-resumen"></div>
       <div class="filtros">
         <label>Buscar <input id="p-buscar" placeholder="título, a quién, monto, PO"></label>
@@ -1038,12 +1038,12 @@ $("#o-fuera").addEventListener("click", async (ev) => {
 
 // ---------- prioridad ----------
 // Qué tarjetas hay lo entrega pag_abiertas; la columna, el orden, el banco, la nota y el monto a pagar los guarda pag_orden.
-const PCOLS = [["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
+const PCOLS = [["duda", "¿Ya pagada?", ""], ["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
   ["P3", "P3 · Dentro del plazo", ""], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", ""]];
 let PTARJ = [], BENEF = [], PELEG = new Set(), PAUT = [];
 const norm = (s) => (s || "").toString().trim().toUpperCase().replace(/\./g, "");
 const puedeMover = () => YO && YO.rol === "aprobador";
-const columnaDe = (t) => t.transferencia ? "autorizacion" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
+const columnaDe = (t) => t.transferencia ? "autorizacion" : t.posible ? "duda" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
 const porVence = (a, b) => (a.vence || "9999").localeCompare(b.vence || "9999") || Number(b.monto || 0) - Number(a.monto || 0) || a.clave.localeCompare(b.clave);
 const enOrden = (a, b) => (a.orden == null ? 1e9 : a.orden) - (b.orden == null ? 1e9 : b.orden) || porVence(a, b);
 const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2", "P3", "apartado"].includes(c) ? enOrden : porVence);
@@ -1113,6 +1113,7 @@ document.addEventListener("click", async (ev) => {
 
 // mover: a una columna y a un lugar. «antes» es la tarjeta sobre la que se soltó.
 async function moverPagos(claves, col, antes) {
+  if (col === "duda") return;      // ahí solo pone tarjetas el barrido
   if (col === "autorizacion") return pedirAutorizacion(claves);
   const p = { accion: "mover", claves, prioridad: ["sin", "rec"].includes(col) ? "" : col };
   if (p.prioridad) {
@@ -1144,6 +1145,21 @@ $("#a-form").addEventListener("submit", async (ev) => {
   await cargarPrioridad();
 });
 
+// lo que el barrido encontró en Laudus para una factura abierta
+function posibleHTML(t) {
+  if (t.posible.pedido) return `<div class="t2"><b>Pedido ${t.posible.pedido}</b>: falta que lo apruebes en Laudus. Al escribirse, la tarjeta se cierra sola.</div>`;
+  const l = t.posible.hallado, b = (h, txt) => `<button class="b" data-yapagada="${esc(t.clave)}" data-n="${esc(h.n)}">${txt}</button>`;
+  return `<div class="t2" style="color:var(--tinta)">En Laudus, ${l.map((h) => esc(h.texto)).join("; o ")}.</div>` + (puedeMover() ? `<div class="t2">${l.length === 1 ? b(l[0], "Sí, venía ahí") : l.map((h) => b(h, "Venía en " + esc(h.doc || h.n))).join(" ")} <button class="b" data-nopagada="${esc(t.clave)}">No, hay que pagarla</button></div>` : "");
+}
+document.addEventListener("click", async (ev) => {
+  const si = ev.target.closest("[data-yapagada]"), no = ev.target.closest("[data-nopagada]"); if (!si && !no) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  if (no) { no.disabled = true; return moverPagos([no.dataset.nopagada], "P1"); }
+  const t = PTARJ.find((x) => x.clave === si.dataset.yapagada); if (!t) return;
+  si.disabled = true;
+  try { const n = await rpc("pag_ya_pagada", { p_clave: t.clave, p_n: si.dataset.n }); aviso(`Pedido ${n}: apruébalo en Laudus y la factura se cierra. No mueve plata.`, "ok"); await cargarPrioridad(); }
+  catch (e) { aviso(e.message, "error"); si.disabled = false; }
+}, true);
 function tarjetaHTML(t) {
   const hoy = hoyISO(), c = columnaDe(t);
   return `<div class="ptj ${PELEG.has(t.clave) ? "elegida" : ""}" draggable="${puedeMover() ? "true" : "false"}" data-clave="${esc(t.clave)}">
@@ -1155,8 +1171,8 @@ function tarjetaHTML(t) {
       <b>${t.monto == null ? "sin monto" : (t.aproximado ? "~ " : "") + pesos(t.monto)}</b></div>
     ${t.monto_base != null && t.monto !== t.monto_base ? `<div class="t2">Pones ${pesos(t.monto)}; el documento dice ${pesos(t.monto_base)}</div>` : ""}
     ${t.nota_pago ? `<div class="t2" style="color:var(--tinta)">${esc(t.nota_pago)}</div>` : ""}
-    ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
-    ${c === "autorizacion" ? "" : puedeMover() ? `<select class="banco ${t.banco ? "" : "falta"}" title="Banco de salida" aria-label="Banco de salida de ${esc(t.titulo)}">${opcionesBanco(t.banco)}</select>` : t.banco ? `<div class="t2">${esc(t.banco)}</div>` : ""}</div>`;
+    ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}${t.posible ? posibleHTML(t) : ""}
+    ${c === "autorizacion" || c === "duda" ? "" : puedeMover() ? `<select class="banco ${t.banco ? "" : "falta"}" title="Banco de salida" aria-label="Banco de salida de ${esc(t.titulo)}">${opcionesBanco(t.banco)}</select>` : t.banco ? `<div class="t2">${esc(t.banco)}</div>` : ""}</div>`;
 }
 const BANCOS = ["BCI", "Chile", "Scotiabank", "BICE", "BancoEstado"];
 const opcionesBanco = (b) => `<option value="">${b ? "Sin banco" : "+ banco"}</option>${BANCOS.concat(b && !BANCOS.includes(b) ? [b] : []).map((x) => `<option ${x === b ? "selected" : ""}>${esc(x)}</option>`).join("")}`;
