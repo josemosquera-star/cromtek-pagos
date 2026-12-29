@@ -765,7 +765,7 @@ function pintarPersonal() {
   const ojo26 = dela26.filter((p) => p.tiene_prueba || p.tiene_fecha_futura);
   $("#pe-tarjetas").innerHTML = [
     [malos26.length, "Por regularizar", suma(malos26), "regularizar"],
-    [aFavor.length, "Con saldo a favor del trabajador", -suma(aFavor), "acreedor_en_activo"],
+    [aFavor.length, "Con saldo a favor del trabajador", 0 - suma(aFavor), "acreedor_en_activo"],
     [rendir26.length, "Pendientes de rendir", suma(rendir26), "por_rendir"],
     [ojo26.length, "Con comprobantes de prueba o fecha futura", suma(ojo26), ""],
   ].map(([n, t, m, filtro]) => `<div class="tarjeta ${n ? "" : "cero"}" data-filtro="${filtro}" style="cursor:pointer">
@@ -794,17 +794,16 @@ function pintarPersonal() {
     // dos fichas del mismo RUT: el saldo de abajo ya viene sumado, pero hay que unificarlas en Laudus
     const dup = p.fichas > 1 ? `<span class="chip falta">${p.fichas} fichas en Laudus (${esc(p.fichas_ids)}): unificar</span>` : "";
     const vjo = p.es_viejo ? '<span class="chip">saldo anterior a 2023</span>' : "";
-    const id = `pe-${p.persona_id}-${p.cuenta}`;
     const movs = (p.movimientos || []).map((m) => `<tr class="${m.ojo ? "ojo" : ""}">
         <td class="mono">${num(m.numero)}</td><td>${fecha(m.fecha)}</td><td class="mono">${esc(m.doc || "")}</td>
         <td>${esc(m.glosa || "")}</td><td class="num">${m.debe ? pesos(m.debe) : ""}</td>
         <td class="num">${m.haber ? pesos(m.haber) : ""}</td><td class="t2">${esc(m.por || "")}</td></tr>`).join("");
-    return `<tr class="clic" data-abre="${id}">
+    return `<tr class="clic">
         <td>${esc(p.persona)}</td><td class="mono">${p.cuenta}</td>
         <td class="num">${pesos(p.abonado)}</td><td class="num">${pesos(p.rendido)}</td>
         <td class="num"><b>${pesos(p.saldo)}</b></td><td class="num">${p.dias == null ? "" : num(p.dias)}</td>
         <td><span class="chip ${k}">${txt}</span>${dup}${vjo}${ojo}${fut}${p.nota ? `<div class="t2">${esc(p.nota)}</div>` : ""}</td></tr>
-      <tr id="${id}" class="oculto detalle"><td colspan="7">
+      <tr class="oculto detalle"><td colspan="7">
         <table class="interna"><thead><tr><th>N°</th><th>Fecha</th><th>Documento</th><th>Glosa</th>
           <th class="num">Se le entregó</th><th class="num">Rindió / devolvió</th><th>Lo hizo</th></tr></thead>
           <tbody>${movs}</tbody></table></td></tr>`;
@@ -816,7 +815,7 @@ function pintarPersonal() {
     : '<tr><td colspan="5" class="vacio">Ninguno cuadrado.</td></tr>';
 
   document.querySelectorAll("#pe-filas tr.clic").forEach((tr) => tr.addEventListener("click", () => {
-    const d = $("#" + tr.dataset.abre); if (d) d.classList.toggle("oculto");
+    tr.nextElementSibling.classList.toggle("oculto");      // el detalle es siempre la fila de abajo
   }));
   document.querySelectorAll("#pe-tarjetas .tarjeta").forEach((t) => t.addEventListener("click", () => {
     $("#pe-estado").value = t.dataset.filtro; pintarPersonal();
