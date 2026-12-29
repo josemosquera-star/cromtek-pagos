@@ -15,6 +15,7 @@ App web de Pagos de Cromtek, publicada con GitHub Pages. Las reglas viven en `PA
 |---|---|---|
 | Propuestas | `pagos.propuestas` | el asistente propone (`pag_proponer`) y pide la escritura por la cola (`pag_lau_comprobante`); la aprobación que la escribe es la de LAUDUSLOCO |
 | Prioridad | qué tarjetas hay: vista `pagos.abiertas` (facturas con saldo, obligaciones, personas, provisiones y «Nuevo pago»); dónde está cada una: `pagos.ordenes` y `pagos.transferencias` | la lee `pag_abiertas`; mover, ordenar, anotar y dejar en autorización, con `pag_orden`. La conciliación solo cierra tarjetas: nunca les cambia la columna |
+| Prioridad › Ingresar al banco | las mismas tarjetas, en lista, para quien crea las transferencias. Se abre con `#ingresar-bci`, `#ingresar-chile` o `#ingresar-scotiabank` | «Ya la ingresé» llama a `pag_orden`; los montos sobre el límite de `pagos.bancos_salida` salen partidos |
 | Historial | vista `pagos.cerradas`, con la evidencia de cada cierre; «Tarjetas anteriores» son las de `pagos.tarjetas` | `pag_abiertas(true)`; las anteriores, `pag_tablero(true)` |
 | Pool | lo que no calzó: facturas del SII fuera de Laudus, vencidas sin pago, movimientos sin identificar | `pag_pool`; la cuenta puntual de una factura frenada, con `fac_cuenta` |
 | Cartola | vistas de banco del núcleo | automático |

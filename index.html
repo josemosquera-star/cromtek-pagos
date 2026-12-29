@@ -201,9 +201,23 @@
         <label>Recurrentes <select id="p-rec"><option value="35">Próximos 35 días</option><option value="90">Próximos 90 días</option><option value="todas">Todas</option></select></label>
         <button class="b" id="p-recargar">Actualizar</button>
         <button class="b primario oculto" id="p-nuevo">Nuevo pago</button>
+        <button class="b oculto" id="p-ingresar">Ingresar al banco</button>
         <span id="p-elegidas" class="oculto"></span>
       </div>
       <div class="kanban prio" id="p-kanban"></div>
+    </section>
+
+    <section id="tab-ingresar" class="oculto">
+      <h2>Ingresar al banco</h2>
+      <p class="sub">Las mismas tarjetas de Prioridad, en lista. Cada fila es una transferencia; los montos sobre el límite del banco salen partidos. Ingrésala en el banco y, cuando el banco la confirme, pulsa «Ya la ingresé» una vez. La tarjeta pasa a «En autorización».</p>
+      <div class="filtros">
+        <label>Banco de salida <select id="i-banco"><option value="">Todos</option><option>BCI</option><option>Chile</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
+        <label>Columna <select id="i-col"><option value="P1">P1 · Hay que pagar</option><option value="P2">P2 · Pagar pronto</option><option value="P3">P3 · Dentro del plazo</option></select></label>
+        <label>Agrupar <select id="i-junta"><option value="">Una transferencia por tarjeta</option><option value="1">Una por proveedor y banco</option></select></label>
+        <button class="b" id="i-recargar">Actualizar</button>
+        <button class="b" id="i-volver">Volver a Prioridad</button>
+      </div>
+      <div id="i-lista"></div>
     </section>
 
     <section id="tab-historial" class="oculto">
@@ -444,7 +458,7 @@ async function iniciar() {
   $("#yo").textContent = `${YO.nombre} · ${YO.rol}`;
   $("#c-hasta").value = hoyISO(); $("#c-desde").value = restarDias(hoyISO(), 60);  // 60 días: con 14 se escondían pendientes de principio de mes
   try { (await rpc("pag_recetas")).forEach((r) => { RECETA[r.codigo] = r; }); } catch (e) { /* sin recetas: se muestra el código */ }
-  cargarPendientes();
+  if (!abrirDesdeHash()) cargarPendientes();
   rpc("fac_lista").then((f) => { FACS = f; numFacturas(); }).catch(() => {});
 }
 $("#entrar").addEventListener("submit", async (ev) => {
@@ -460,8 +474,8 @@ $("#salir").addEventListener("click", async () => { await sb.auth.signOut(); loc
 // ---------- pestañas ----------
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 function irA(tab) {
-  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === tab));
-  ["pendientes", "facturas", "pool", "prioridad", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.tab === (tab === "ingresar" ? "prioridad" : tab)));
+  ["pendientes", "facturas", "pool", "prioridad", "ingresar", "proveedores", "propuestas", "cartola", "comex", "personal", "recurrentes", "historial"].forEach((t) => $("#tab-" + t).classList.toggle("oculto", t !== tab));
   aviso(null);
   if (tab === "pendientes") cargarPendientes();
   if (tab === "facturas") cargarFacturas();
@@ -470,6 +484,8 @@ function irA(tab) {
   if (tab === "proveedores") cargarProveedores();
   if (tab === "pool") cargarPool();
   if (tab === "prioridad") cargarPrioridad();
+  if (tab === "ingresar") cargarIngreso();
+  history.replaceState(null, "", tab === "ingresar" ? hashIngreso() : location.pathname);
   if (tab === "historial") cargarHistorial();
   if (tab === "recurrentes") cargarRecurrentes();
   if (tab === "comex") cargarComex();
@@ -922,7 +938,7 @@ function condicion(t) {
 }
 async function cargarPrioridad() {
   if (!PTARJ.length) $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
-  $("#p-nuevo").classList.toggle("oculto", !puedeMover());
+  $("#p-nuevo").classList.toggle("oculto", !puedeMover()); $("#p-ingresar").classList.toggle("oculto", !puedeMover());
   try {
     const [ab, cond] = await Promise.all([rpc("pag_abiertas"), rpc("pag_condiciones"), cargarBenef()]);
     PTARJ = ab; PCOND = (cond.filas || []).filter((c) => c.clase === "todas" && c.estado === "vigente" && c.rut !== "*");
@@ -1074,6 +1090,94 @@ function condTag(t) {
 $("#p-buscar").addEventListener("input", pintarPrioridad);
 $("#p-rec").addEventListener("change", pintarPrioridad);
 $("#p-recargar").addEventListener("click", cargarPrioridad);
+
+// ---------- ingresar al banco (la lista de Prioridad para quien crea las transferencias) ----------
+// Se abre directo con #ingresar-bci, #ingresar-chile, #ingresar-scotiabank o #ingresar; con -p2 o -p3 al final, otra columna.
+let INGRESO = null, IFILAS = [], IESPERA = 0;
+const hashIngreso = () => "#ingresar" + ($("#i-banco").value ? "-" + $("#i-banco").value.toLowerCase() : "") + ($("#i-col").value === "P1" ? "" : "-" + $("#i-col").value.toLowerCase());
+function abrirDesdeHash() {
+  const p = location.hash.toLowerCase().replace(/^#/, "").split("-"); if (p[0] !== "ingresar") return false;
+  $("#i-banco").value = ([...$("#i-banco").options].find((o) => o.value && p.includes(o.value.toLowerCase())) || { value: "" }).value;
+  $("#i-col").value = p.includes("p2") ? "P2" : p.includes("p3") ? "P3" : "P1";
+  irA("ingresar"); return true;
+}
+window.addEventListener("hashchange", () => { if (YO) abrirDesdeHash(); });
+async function cargarIngreso() {
+  $("#i-lista").innerHTML = '<div class="vacio">Cargando…</div>';
+  if (!puedeMover()) { $("#i-lista").innerHTML = '<div class="vacio">Solo un aprobador puede ingresar pagos.</div>'; return; }
+  try { [PTARJ, INGRESO] = await Promise.all([rpc("pag_abiertas"), rpc("pag_orden", { p: { accion: "ingreso" } })]); pintarIngreso(); }
+  catch (e) { $("#i-lista").innerHTML = ""; aviso(e.message, "error"); }
+}
+const esTesoreria = (t) => /tesorer/i.test(t.a_quien || "");
+const documentoDe = (t) => t.clase === "factura" ? "Factura " + t.documento : t.titulo;
+// un pago mayor que el límite del banco se muestra partido: pedazos del máximo y el resto al final
+function pedazos(total, banco) {
+  const l = INGRESO.limites[banco]; if (!l || total <= l) return [total];
+  const r = Array(Math.floor(total / l)).fill(l); if (total % l) r.push(total % l); return r;
+}
+function pintarIngreso() {
+  const banco = $("#i-banco").value, col = $("#i-col").value, deBanco = (t) => !banco || t.banco === banco;
+  const ts = enColumna(col), listas = ts.filter((t) => t.banco && t.monto != null && !t.aproximado && !esTesoreria(t) && deBanco(t));
+  const grupos = new Map(); listas.forEach((t) => { const k = $("#i-junta").value ? `${t.banco}|${t.rut || t.a_quien}` : t.clave; grupos.set(k, (grupos.get(k) || []).concat(t)); });
+  IFILAS = [];
+  // primero lo que quedó a medias: pagos partidos con pedazos sin ingresar
+  const medias = new Map(); PTARJ.filter((t) => t.transferencia && INGRESO.partes[t.transferencia] && deBanco(t)).forEach((t) => medias.set(t.transferencia, (medias.get(t.transferencia) || []).concat(t)));
+  medias.forEach((g, id) => { const l = INGRESO.partes[id]; if (l.some((x) => !x.ingresada)) l.forEach((x, n) => IFILAS.push({ g, banco: g[0].banco, monto: Number(x.monto), total: Number(g[0].transferencia_total), n, de: l.length, id: x.id, hecha: x.ingresada })); });
+  grupos.forEach((g) => { const total = sumaT(g), l = pedazos(total, g[0].banco); l.forEach((monto, n) => IFILAS.push({ g, banco: g[0].banco, monto, total, n, de: l.length, partes: l })); });
+  const sinBanco = ts.filter((t) => !t.banco && !esTesoreria(t)), aparte = ts.filter((t) => deBanco(t) && (esTesoreria(t) || (t.banco && (t.monto == null || t.aproximado))));
+  const quien = (t) => `<td>${esc(t.a_quien || "")}</td><td class="mono">${esc(t.rut || "sin RUT")}</td>`, docs = (g) => g.map(documentoDe).map(esc).join(" · "), faltan = IFILAS.filter((x) => !x.hecha);
+  const tabla = (cab, filas) => `<div class="tabla"><table><thead><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${filas}</tbody></table></div>`;
+  const opciones = `<option value="">Elegir</option>${[...$("#i-banco").options].filter((o) => o.value).map((o) => `<option>${o.value}</option>`).join("")}`;
+  $("#i-lista").innerHTML = `<div class="seccion">Por ingresar${banco ? " desde " + esc(banco) : ""}: ${faltan.length} ${faltan.length === 1 ? "transferencia" : "transferencias"} · ${plata(faltan.reduce((a, x) => a + x.monto, 0))}</div>`
+    + (IFILAS.length ? tabla(["N.º", "A quién", "RUT", "Monto", "Sale de", "Paga", ""], IFILAS.map((x, i) => `<tr data-i="${i}"><td>${i + 1}</td>${quien(x.g[0])}<td class="num"><b>${pesos(x.monto)}</b></td><td>${esc(x.banco)}</td>
+        <td>${docs(x.g)}${x.de > 1 ? `<br><b>pedazo ${x.n + 1} de ${x.de}</b>, total ${pesos(x.total)}` : ""}</td>
+        <td>${x.hecha ? "<b>✔ Ingresada</b>" : `<button class="b primario" data-ingresada aria-label="Ya la ingresé: ${i + 1}, ${esc(x.g[0].a_quien)}, ${pesos(x.monto)}">Ya la ingresé</button>`}</td></tr>`).join("")) : '<div class="vacio">Nada por ingresar con este filtro.</div>')
+    + (sinBanco.length ? `<div class="seccion">Sin banco de salida, no ingresar: ${sinBanco.length} · ${plata(sumaT(sinBanco))} <label style="display:inline-flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0">Poner a todas <select data-todas aria-label="Banco de salida para todas">${opciones}</select></label></div>`
+        + tabla(["A quién", "RUT", "Monto", "Paga", "Sale de"], sinBanco.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td><select data-banco="${esc(t.clave)}" aria-label="Banco de salida de ${esc(t.titulo)}">${opciones}</select></td></tr>`).join("")) : "")
+    + (aparte.length ? `<div class="seccion">No ingresar: ${aparte.length}</div>` + tabla(["A quién", "RUT", "Monto", "Paga", "Por qué"], aparte.map((t) => `<tr>${quien(t)}<td class="num">${pesos(t.monto)}</td><td>${esc(documentoDe(t))}</td><td>${esTesoreria(t) ? "Tesorería: no va por transferencia." : t.monto == null ? "No tiene monto." : "El monto es aproximado."}</td></tr>`).join("")) : "")
+    + '<div id="i-aut"></div>';
+  pintarAutorizacion();
+}
+function pintarAutorizacion() {
+  const g = new Map(); PTARJ.filter((t) => t.transferencia).forEach((t) => g.set(t.transferencia, (g.get(t.transferencia) || []).concat(t)));
+  const l = [...g.values()].map((x) => ({ x, total: Number(x[0].transferencia_total), banco: x[0].banco || "sin banco" })).sort((a, b) => a.banco.localeCompare(b.banco)), porBanco = new Map();
+  l.forEach((q) => { const b = porBanco.get(q.banco) || [0, 0], l = (INGRESO.partes[q.x[0].transferencia] || [{ monto: q.total, ingresada: true }]).filter((y) => y.ingresada);
+    q.n = l.length; q.de = (INGRESO.partes[q.x[0].transferencia] || [1]).length; porBanco.set(q.banco, [b[0] + l.length, b[1] + l.reduce((a, y) => a + Number(y.monto), 0)]); });
+  $("#i-aut").innerHTML = `<div class="seccion">En autorización: ${l.length} · ${plata(l.reduce((a, q) => a + q.total, 0))}</div>`
+    + (l.length ? `<div class="tabla"><table><thead><tr><th>Sale de</th><th>A quién</th><th>Monto</th><th>Paga</th><th>Desde</th><th></th></tr></thead><tbody>${l.map((q) => `<tr><td>${esc(q.banco)}</td><td>${esc(q.x[0].a_quien || "")}</td><td class="num">${pesos(q.total)}</td><td>${q.x.map(documentoDe).map(esc).join(" · ")}${q.de > 1 ? `<br><b>${q.n} de ${q.de} pedazos ingresados</b>` : ""}</td><td>${new Date(q.x[0].autorizada_en).toLocaleDateString("es-CL")}</td>
+        <td><button class="b" data-devolver="${esc(q.x[0].clave)}" aria-label="Devolver a su columna: ${esc(q.x[0].a_quien)}, ${pesos(q.total)}">Devolver</button></td></tr>`).join("")}</tbody></table></div>
+      <div class="sub">Totales por banco: ${[...porBanco].map(([b, [n, m]]) => `${esc(b)}: ${n} transfer - ${pesos(m)}`).join(" · ")}</div>` : "");
+}
+$("#i-lista").addEventListener("click", async (ev) => {
+  const ing = ev.target.closest("[data-ingresada]"), dev = ev.target.closest("[data-devolver]");
+  if (ing && Date.now() < IESPERA) return;
+  if (ing) {      // un clic, una transferencia: nada se mueve en la tabla (el resultado queda en la misma fila) y los demás botones esperan
+    IESPERA = Infinity;
+    const x = IFILAS[Number(ing.closest("tr").dataset.i)], celda = ing.parentElement; ing.disabled = true; ing.textContent = "Guardando…";
+    try {
+      if (x.id) await rpc("pag_orden", { p: { accion: "parte", id: x.id } });
+      else await rpc("pag_orden", { p: { accion: "autorizar", claves: x.g.map((t) => t.clave), banco: x.banco, total: x.total, ...(x.de > 1 ? { partes: x.partes, parte: x.n + 1 } : {}) } });
+      celda.innerHTML = "<b>✔ Ingresada</b>";
+      [PTARJ, INGRESO] = await Promise.all([rpc("pag_abiertas"), rpc("pag_orden", { p: { accion: "ingreso" } })]); pintarAutorizacion();
+      if (x.de > 1 && !x.id) { const t = PTARJ.find((q) => q.clave === x.g[0].clave), l = t && INGRESO.partes[t.transferencia]; if (l) IFILAS.filter((q) => q.g === x.g).forEach((q) => { q.id = l[q.n].id; }); }
+    } catch (e) { celda.innerHTML = `<b>No quedó marcada:</b> ${esc(e.message)}`; }
+    IESPERA = Date.now() + 1500;
+  }
+  if (dev) { dev.disabled = true; try { await rpc("pag_orden", { p: { accion: "devolver", claves: [dev.dataset.devolver] } }); aviso("Devuelta a su columna.", "ok"); } catch (e) { aviso(e.message, "error"); } await cargarIngreso(); }
+});
+async function ponerBanco(claves, banco) {
+  try { for (const clave of claves) await rpc("pag_orden", { p: { accion: "guardar", clave, banco } }); aviso(`Banco de salida: ${banco} en ${claves.length}.`, "ok"); }
+  catch (e) { aviso(e.message, "error"); }
+  await cargarIngreso();
+}
+$("#i-lista").addEventListener("change", (ev) => { const x = ev.target.closest("[data-banco]"), y = ev.target.closest("[data-todas]");
+  if (x && x.value) ponerBanco([x.dataset.banco], x.value);
+  if (y && y.value) ponerBanco([...document.querySelectorAll("#i-lista [data-banco]")].map((q) => q.dataset.banco), y.value); });
+["#i-banco", "#i-col"].forEach((k) => $(k).addEventListener("change", () => { history.replaceState(null, "", hashIngreso()); pintarIngreso(); }));
+$("#i-junta").addEventListener("change", pintarIngreso);
+$("#i-recargar").addEventListener("click", cargarIngreso);
+$("#i-volver").addEventListener("click", () => irA("prioridad"));
+$("#p-ingresar").addEventListener("click", () => irA("ingresar"));
 
 // al arrastrar cerca de un borde, el tablero se mueve solo (6 columnas no caben en pantalla)
 document.addEventListener("dragover", (ev) => {
