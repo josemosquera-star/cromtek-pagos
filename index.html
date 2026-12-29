@@ -88,6 +88,9 @@
   .ptj .t3 { flex-wrap: wrap; gap: 0 8px; } .ptj .t3 > * { white-space: nowrap; }
   .kanban.prio { grid-template-columns: repeat(7, minmax(210px, 1fr)); }
   .ptj .elegir { float: right; margin: 0 0 4px 6px; } .ptj.antes { border-top: 3px solid var(--acento); } .ptj.elegida { outline: 2px solid var(--acento); }
+  .ptj .banco { font-size: 12px; padding: 1px 4px; height: auto; border-radius: 999px; border: 1px solid var(--linea); background: #eef1f5; color: var(--tinta); margin-top: 4px; max-width: 100%; cursor: pointer; } .ptj .banco.falta { border-style: dashed; background: transparent; color: var(--suave); }
+  .pcol h3 label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; } #p-elegidas { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; } #p-elegidas.oculto { display: none; }
+  #tab-prioridad .filtros { position: sticky; top: 55px; z-index: 5; background: #f5f6f8; padding: 6px 0; }
   .grupo-tr { border: 1px dashed var(--suave); border-radius: 8px; padding: 6px; margin-bottom: 8px; } .grupo-tr .ptj { margin-bottom: 6px; } .grupo-tr > .t2 { font-size: 12px; margin-bottom: 6px; }
   dialog { border: 0; border-radius: var(--radio); padding: 18px; max-width: min(1100px, 95vw); box-shadow: 0 10px 40px #0003; }
   dialog::backdrop { background: #0007; }
@@ -1022,13 +1025,21 @@ function tarjetaHTML(t) {
   return `<div class="ptj ${PELEG.has(t.clave) ? "elegida" : ""}" draggable="${puedeMover() ? "true" : "false"}" data-clave="${esc(t.clave)}">
     ${puedeMover() && c !== "autorizacion" ? `<input type="checkbox" class="elegir" title="Elegir para mover varias juntas" ${PELEG.has(t.clave) ? "checked" : ""}>` : ""}
     <div class="t1">${esc(t.titulo)}</div>
-    <div class="t2">${t.clase === "factura" ? "" : esc(t.a_quien || "")}${t.clase === "manual" && t.documento ? " · " + esc(t.documento) : ""}${t.banco ? (t.clase === "factura" ? "" : " · ") + esc(t.banco) : ""}</div>
+    <div class="t2">${t.clase === "factura" ? "" : esc(t.a_quien || "")}${t.clase === "manual" && t.documento ? " · " + esc(t.documento) : ""}${c === "autorizacion" && t.banco ? (t.clase === "factura" ? "" : " · ") + esc(t.banco) : ""}</div>
     ${condTag(t)}
     <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "autorizacion" ? "vencida" : ""}">${!t.vence ? "sin fecha" : (t.clase === "persona" || t.clase === "provisión" ? "desde " : "vence ") + fecha(t.vence)}</span>
       <b>${t.monto == null ? "sin monto" : (t.aproximado ? "~ " : "") + pesos(t.monto)}</b></div>
     ${t.monto_base != null && t.monto !== t.monto_base ? `<div class="t2">Pones ${pesos(t.monto)}; el documento dice ${pesos(t.monto_base)}</div>` : ""}
     ${t.nota_pago ? `<div class="t2" style="color:var(--tinta)">${esc(t.nota_pago)}</div>` : ""}
-    ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}</div>`;
+    ${t.nota ? `<div class="t2">${esc(t.nota)}</div>` : ""}
+    ${c === "autorizacion" ? "" : puedeMover() ? `<select class="banco ${t.banco ? "" : "falta"}" title="Banco de salida" aria-label="Banco de salida de ${esc(t.titulo)}">${opcionesBanco(t.banco)}</select>` : t.banco ? `<div class="t2">${esc(t.banco)}</div>` : ""}</div>`;
+}
+const BANCOS = ["BCI", "Chile", "Scotiabank", "BICE", "BancoEstado"];
+const opcionesBanco = (b) => `<option value="">${b ? "Sin banco" : "+ banco"}</option>${BANCOS.concat(b && !BANCOS.includes(b) ? [b] : []).map((x) => `<option ${x === b ? "selected" : ""}>${esc(x)}</option>`).join("")}`;
+async function asignarBanco(claves, banco) {
+  try { for (let i = 0; i < claves.length; i += 10) await Promise.all(claves.slice(i, i + 10).map((clave) => rpc("pag_orden", { p: { accion: "guardar", clave, banco } }))); }
+  catch (e) { aviso(e.message, "error"); await cargarPrioridad(); return false; }
+  return true;
 }
 function pintarPrioridad() {
   const q = $("#p-buscar").value.trim().toLowerCase().replace(/\./g, ""), hoy = hoyISO(), rec = $("#p-rec").value, limite = rec === "todas" ? "9999-12-31" : enDias(hoy, Number(rec));
@@ -1037,6 +1048,7 @@ function pintarPrioridad() {
   const venc = PTARJ.filter((t) => pasa(t) && t.vence && t.vence < hoy && columnaDe(t) !== "autorizacion"), recs = de("rec"), prox = recs.filter((t) => !t.vence || t.vence <= enDias(hoy, 35));
   $("#p-resumen").innerHTML = [["Para pagar ya (P1 + P2)", ya], ["En autorización", au], ["Apartado", ap], ["Sin priorizar", sin], ["Vencidas", venc], ["Recurrentes próximos 35 días", prox]]
     .map(([n, l]) => `<span>${n}: <b>${l.length} · ${plata(sumaT(l))}</b></span>`).join("");
+  const alto = {}; document.querySelectorAll("#p-kanban .pcol").forEach((x) => { alto[x.dataset.p] = x.scrollTop; });     // cada columna queda donde estaba
   $("#p-kanban").innerHTML = PCOLS.map(([p, nombre, cls]) => {
     let ts = de(p), fuera = [], cuerpo;
     if (p === "rec") { fuera = ts.filter((t) => t.vence && t.vence > limite); ts = ts.filter((t) => !t.vence || t.vence <= limite); }
@@ -1044,15 +1056,22 @@ function pintarPrioridad() {
       cuerpo = [...new Set(ts.map((t) => t.transferencia))].map((id) => { const g = ts.filter((t) => t.transferencia === id), todos = PTARJ.filter((t) => t.transferencia === id);
         return `<div class="grupo-tr"><div class="t2"><b>${pesos(g[0].transferencia_total)}</b>${g[0].banco ? " desde " + esc(g[0].banco) : ""}${todos.length > 1 ? ` · ${todos.length} pagos en una transferencia` : ""}<br>espera su cargo desde el ${fecha(g[0].autorizada_en.slice(0, 10))}</div>${g.map(tarjetaHTML).join("")}</div>`; }).join("");
     } else cuerpo = ts.map(tarjetaHTML).join("");
-    return `<div class="pcol ${cls}" data-p="${p}"><h3><span>${nombre}</span><b>${ts.length} · ${plata(sumaT(ts))}</b></h3>${cuerpo}
+    return `<div class="pcol ${cls}" data-p="${p}"><h3>${puedeMover() && p !== "autorizacion" && ts.length ? `<label title="Elegir todas las de esta columna"><input type="checkbox" class="todas">${nombre}</label>` : `<span>${nombre}</span>`}<b>${ts.length} · ${plata(sumaT(ts))}</b></h3>${cuerpo}
       ${fuera.length ? `<div class="t2">Más adelante: ${fuera.length} · ${pesos(sumaT(fuera))}</div>` : ""}</div>`;
   }).join("");
+  document.querySelectorAll("#p-kanban .pcol").forEach((x) => { x.scrollTop = alto[x.dataset.p] || 0; });
   pintarElegidas();
 }
 function pintarElegidas() {
   const ts = PTARJ.filter((t) => PELEG.has(t.clave)), z = $("#p-elegidas"); z.classList.toggle("oculto", !ts.length);
-  z.innerHTML = ts.length ? `<b>${ts.length} elegidas · ${plata(sumaT(ts))}</b> <button class="b" data-aut>En autorización</button> <button class="b" data-nada>Quitar selección</button>` : "";
+  z.innerHTML = ts.length ? `<b>${ts.length} elegidas · ${plata(sumaT(ts))}</b> <select data-banco-todas aria-label="Banco de salida para las elegidas"><option value="">Poner banco a todas…</option>${BANCOS.map((b) => `<option>${b}</option>`).join("")}<option value="-">Quitar banco</option></select> <button class="b" data-aut>En autorización</button> <button class="b" data-nada>Quitar selección</button>` : "";
+  document.querySelectorAll("#p-kanban .pcol").forEach((c) => { const t = c.querySelector(".todas"), x = [...c.querySelectorAll(".elegir")]; if (t) { t.checked = x.length > 0 && x.every((y) => y.checked); t.indeterminate = !t.checked && x.some((y) => y.checked); } });
 }
+$("#p-elegidas").addEventListener("change", async (ev) => {
+  const x = ev.target.closest("[data-banco-todas]"); if (!x || !x.value) return;
+  const banco = x.value === "-" ? "" : x.value, claves = [...PELEG].filter((k) => PTARJ.some((t) => t.clave === k && !t.transferencia)); x.disabled = true;
+  if (await asignarBanco(claves, banco)) { PELEG.clear(); aviso(banco ? `${banco} en ${claves.length} ${claves.length === 1 ? "tarjeta" : "tarjetas"}.` : `Sin banco: ${claves.length}.`, "ok"); await cargarPrioridad(); }
+});
 $("#p-elegidas").addEventListener("click", (ev) => {
   if (ev.target.closest("[data-aut]")) pedirAutorizacion([...PELEG]);
   if (ev.target.closest("[data-nada]")) { PELEG.clear(); pintarPrioridad(); }
@@ -1060,7 +1079,15 @@ $("#p-elegidas").addEventListener("click", (ev) => {
 {
   const k = $("#p-kanban"); let arrastra = false, clave = null;
   const limpia = () => k.querySelectorAll(".antes, .sobre").forEach((x) => x.classList.remove("antes", "sobre"));
+  k.addEventListener("change", async (ev) => {
+    if (ev.target.classList.contains("todas")) { ev.target.closest(".pcol").querySelectorAll(".elegir").forEach((x) => { x.checked = ev.target.checked; const el = x.closest(".ptj"); el.classList.toggle("elegida", x.checked); x.checked ? PELEG.add(el.dataset.clave) : PELEG.delete(el.dataset.clave); }); pintarElegidas(); return; }
+    if (ev.target.classList.contains("banco")) {
+      const x = ev.target, t = PTARJ.find((y) => y.clave === x.closest(".ptj").dataset.clave), b = x.value; if (!t) return;
+      if (await asignarBanco([t.clave], b)) { t.banco = b || null; x.classList.toggle("falta", !b); }
+    }
+  });
   k.addEventListener("click", (ev) => {
+    if (ev.target.closest("select, h3")) return;
     const el = ev.target.closest(".ptj"); if (!el || arrastra || !puedeMover()) return;
     const t = PTARJ.find((x) => x.clave === el.dataset.clave); if (!t) return;
     if (ev.target.classList.contains("elegir")) { ev.target.checked ? PELEG.add(t.clave) : PELEG.delete(t.clave); el.classList.toggle("elegida", ev.target.checked); pintarElegidas(); return; }
