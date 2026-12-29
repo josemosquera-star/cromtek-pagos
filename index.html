@@ -213,7 +213,7 @@
 
     <section id="tab-prioridad" class="oculto">
       <h2>Prioridad de pagos</h2>
-      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar. Lo nuevo entra a «Sin priorizar». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
+      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar. Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
       <div class="resumen" id="p-resumen"></div>
       <div class="filtros">
         <label>Buscar <input id="p-buscar" placeholder="título, a quién, monto, PO"></label>
@@ -851,11 +851,13 @@ const CLASES = { todas: "Todas sus facturas", afecta: "Facturas afectas", exenta
 // lo que manda una regla: la frase principal y los detalles. Las dos vacías = la fila no tiene ningún dato
 const COMO = { transferencia: "Se le transfiere cada factura", conjunto: "Se paga en una transferencia que cubre a varios proveedores", rendicion: "Se paga con un fondo por rendir",
   importacion: "Se paga junto con los impuestos de importación", a_mano: "Se cierra con un comprobante a mano", reembolso: "Se reembolsa a quien la pagó" };
+const COLUMNA = { P1: "P1 · Hay que pagar", P2: "P2 · Pagar pronto", P3: "P3 · Dentro del plazo" };
 function reglaEnPalabras(c) {
   const d = [], det = [], q = (c.quien || "").trim(), agencia = /^agencia/i.test(q), f = PANEL.formas.find((x) => x.codigo === c.forma_cierre);
   if (c.es_agente === true) d.push("No se le paga hasta que llegue el legajo del despacho");
   if (q && !agencia) d.push("La paga o la rinde " + q);
   if (f) (d.length ? det : d).push(d.length ? "Cierre: " + f.nombre.toLowerCase() : COMO[f.codigo] || f.nombre);
+  if (c.clase === "todas" && c.grupo) det.push("Entra a " + COLUMNA[c.grupo]);
   if (c.plazo_dias != null) det.push(c.plazo_dias > 0 ? `Plazo ${c.plazo_dias} ${c.plazo_dias === 1 ? "día" : "días"}` : "Plazo: el mismo día");
   if (c.cuenta) det.push(`Cuenta ${c.cuenta} ${c.cuenta_nombre || ""}`.trim());
   if (c.desembolsos === true && c.forma_cierre !== "importacion") det.push("Puede traer impuestos de importación");
@@ -881,6 +883,7 @@ function lineaRegla(c) {
     <div class="dice">${esc(frase)}.</div>${r.det.length ? `<div class="det">${r.det.map(esc).join(" · ")}</div>` : ""}
     ${antes ? `<div class="det">Reemplaza a la de hoy: ${esc([...ra.dice, ...ra.det].join(" · "))}</div>` : ""}${prop && c.respaldo ? `<div class="det">Por qué: ${esc(c.respaldo)}</div>` : ""}
     <div class="campos">
+      ${c.clase === "todas" && c.rut !== "*" ? `<label>Columna donde entra <select data-k="grupo">${sel(c.grupo, [["", "Sin priorizar"], ...Object.entries(COLUMNA)])}</select></label>` : ""}
       <label>Es agente de aduana <select data-k="es_agente">${sel(c.es_agente === true ? "true" : "", [["", "no"], ["true", "sí"]])}</select></label>
       <label>Quién la paga o la rinde <input data-k="quien" value="${esc(c.quien || "")}"></label>
       <label>Cómo se paga <select data-k="forma_cierre">${sel(c.forma_cierre, [["", "sin definir"], ...PANEL.formas.map((f) => [f.codigo, f.nombre])])}</select></label>
@@ -891,7 +894,7 @@ function lineaRegla(c) {
     <div class="bot">${prop && PANEL.edita ? '<button class="b verde" data-pv="aceptar">Aceptar</button>' : ""}<button class="b primario" data-pv="guardar">${PANEL.edita ? "Guardar" : "Proponer"}</button><button class="b" data-editar>Editar</button>${c.rut === "*" && !prop ? "" : '<button class="b" data-pv="borrar">Quitar</button>'}</div></div>`;
 }
 // las filas de quienes vienen en legajos ya no deciden nada. Se conserva la que dice que cobra además los impuestos de importación
-const sobranReglas = () => PANEL.filas.filter((c) => c.en_legajos && c.estado === "vigente" && !c.es_agente && !(c.clase === "sin exento" && c.desembolsos === true));
+const sobranReglas = () => PANEL.filas.filter((c) => c.en_legajos && c.estado === "vigente" && !c.es_agente && !c.grupo && !(c.clase === "sin exento" && c.desembolsos === true));
 let RVACIOS = false;
 function pintarProveedores() {
   const q = $("#pv-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#pv-ver").value;
@@ -1037,7 +1040,7 @@ $("#o-fuera").addEventListener("click", async (ev) => {
 // Qué tarjetas hay lo entrega pag_abiertas; la columna, el orden, el banco, la nota y el monto a pagar los guarda pag_orden.
 const PCOLS = [["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
   ["P3", "P3 · Dentro del plazo", ""], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", ""]];
-let PTARJ = [], PCOND = [], BENEF = [], PELEG = new Set(), PAUT = [];
+let PTARJ = [], BENEF = [], PELEG = new Set(), PAUT = [];
 const norm = (s) => (s || "").toString().trim().toUpperCase().replace(/\./g, "");
 const puedeMover = () => YO && YO.rol === "aprobador";
 const columnaDe = (t) => t.transferencia ? "autorizacion" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
@@ -1046,16 +1049,12 @@ const enOrden = (a, b) => (a.orden == null ? 1e9 : a.orden) - (b.orden == null ?
 const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2", "P3", "apartado"].includes(c) ? enOrden : porVence);
 const sumaT = (ts) => ts.reduce((a, t) => a + Number(t.monto || 0), 0);
 const plata = (n) => pesos(n) || "$0";
-function condicion(t) {
-  const n = (t.a_quien || "").trim().toLowerCase();
-  return PCOND.find((c) => t.rut && c.rut === t.rut) || PCOND.find((c) => n && c.nombre.trim().toLowerCase() === n);
-}
 async function cargarPrioridad() {
   if (!PTARJ.length) $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
   $("#p-nuevo").classList.toggle("oculto", !puedeMover()); $("#p-ingresar").classList.toggle("oculto", !puedeMover());
   try {
-    const [ab, cond] = await Promise.all([rpc("pag_abiertas"), rpc("pag_condiciones"), cargarBenef()]);
-    PTARJ = ab; PCOND = (cond.filas || []).filter((c) => c.clase === "todas" && c.estado === "vigente" && c.rut !== "*");
+    const [ab] = await Promise.all([rpc("pag_abiertas"), cargarBenef()]);
+    PTARJ = ab;
     PELEG = new Set([...PELEG].filter((k) => PTARJ.some((t) => t.clave === k)));
     pintarPrioridad();
   } catch (e) { PTARJ = []; $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
@@ -1151,7 +1150,7 @@ function tarjetaHTML(t) {
     ${puedeMover() && c !== "autorizacion" ? `<input type="checkbox" class="elegir" title="Elegir para mover varias juntas" ${PELEG.has(t.clave) ? "checked" : ""}>` : ""}
     <div class="t1">${esc(t.titulo)}</div>
     <div class="t2">${t.clase === "factura" ? "" : esc(t.a_quien || "")}${t.clase === "manual" && t.documento ? " · " + esc(t.documento) : ""}${c === "autorizacion" && t.banco ? (t.clase === "factura" ? "" : " · ") + esc(t.banco) : ""}</div>
-    ${t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo o se cumplan 30 días">espera legajo de aduana</span></div>' : ""}${t.revisar_legajo ? `<div class="t2"><span class="tag P1" title="Pasaron 30 días y no ha venido en ningún legajo de aduana">no vino en legajo: revisar</span>${puedeMover() && c !== "autorizacion" ? ` <button class="b" data-revisada="${esc(t.clave)}">Ya la revisé</button>` : ""}</div>` : ""}${condTag(t)}
+    ${t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo o se cumplan 30 días">espera legajo de aduana</span></div>' : ""}${t.revisar_legajo ? `<div class="t2"><span class="tag P1" title="Pasaron 30 días y no ha venido en ningún legajo de aduana">no vino en legajo: revisar</span>${puedeMover() && c !== "autorizacion" ? ` <button class="b" data-revisada="${esc(t.clave)}">Ya la revisé</button>` : ""}</div>` : ""}
     <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "autorizacion" ? "vencida" : ""}">${!t.vence ? "sin fecha" : (t.clase === "persona" || t.clase === "provisión" ? "desde " : "vence ") + fecha(t.vence)}</span>
       <b>${t.monto == null ? "sin monto" : (t.aproximado ? "~ " : "") + pesos(t.monto)}</b></div>
     ${t.monto_base != null && t.monto !== t.monto_base ? `<div class="t2">Pones ${pesos(t.monto)}; el documento dice ${pesos(t.monto_base)}</div>` : ""}
@@ -1232,12 +1231,6 @@ $("#p-elegidas").addEventListener("click", (ev) => {
     if (antes && claves.includes(antes) || (claves.length === 1 && destino === desde && (["sin", "autorizacion"].includes(destino)))) return;
     moverPagos(claves, col.dataset.p, antes);
   });
-}
-function condTag(t) {
-  const c = condicion(t); if (!c) return "";
-  const plazo = c.plazo_dias == null ? "paga al contado" : c.plazo_dias === 30 ? "" : `paga a ${c.plazo_dias} días`;
-  const txt = [c.grupo === "P1" && t.prioridad !== "P1" ? "proveedor P1" : "", plazo].filter(Boolean).join(" · ");
-  return txt ? `<div class="t2"><span class="tag P1" title="Según el panel Reglas">${esc(txt)}</span></div>` : "";
 }
 $("#p-buscar").addEventListener("input", pintarPrioridad);
 $("#p-rec").addEventListener("change", pintarPrioridad);
