@@ -122,10 +122,10 @@
       <div class="marca">Pagos<small>Cromtek</small></div>
       <nav>
         <button data-tab="pendientes" class="activo">Pendientes</button>
-        <button data-tab="facturas">Facturas <span id="f-n"></span></button>
+        <button data-tab="facturas">Registro <span id="f-n"></span></button>
         <button data-tab="prioridad">Prioridad</button>
         <button data-tab="tablero">Tablero</button>
-        <button data-tab="proveedores">Proveedores</button>
+        <button data-tab="proveedores">Reglas</button>
         <button data-tab="propuestas">Propuestas</button>
         <button data-tab="cartola">Cartola</button>
         <button data-tab="comex">Comex</button>
@@ -146,22 +146,24 @@
     </section>
 
     <section id="tab-facturas" class="oculto">
-      <h2>Facturas recibidas</h2>
-      <p class="sub">El Registro de Compras del SII (registro y pendientes del mes), menos lo que ya está en Laudus. Cada factura termina en un destino: DIN, pago directo, fondo por rendir o rechazada. Lo que la regla no decide queda aquí con el motivo; el botón elige el destino.</p>
-      <div id="f-toca"></div>
-      <details id="f-det" style="margin-top:18px"><summary style="cursor:pointer;font-weight:600">Lista completa <span id="f-det-n" class="sub" style="font-weight:400"></span></summary>
+      <h2>Registro</h2>
+      <p class="sub">Todo el Registro de Compras del SII y dónde está cada factura: ingresada en Laudus, pedida (espera aprobación en cromtek-laudus) o frenada. Toda factura se pide sin clasificar; solo frena que el proveedor no tenga ficha en Laudus, que no haya cuenta de donde tomar o que Laudus no pueda recibirla.</p>
       <div class="filtros">
-        <label>Mostrar <select id="f-ver"><option value="abiertas">Sin procesar</option><option value="decidir">Solo las que esperan un clic</option>
-          <option value="pedidas">Pedidas a Laudus</option><option value="reclamo">En plazo de reclamo en el SII</option><option value="cerradas">Procesadas (15 días)</option><option value="todas">Todas</option></select></label>
-        <label>Buscar <input id="f-buscar" placeholder="proveedor, folio, monto, motivo"></label>
-        <button class="b" id="f-recargar">Actualizar</button>
+        <label>Archivos del SII (registro o pendientes) <input type="file" id="f-archivo" accept=".csv" multiple></label>
+        <button class="b" id="f-cargar">Cargar y registrar</button>
+        <button class="b" id="f-reintentar">Reintentar las frenadas</button>
       </div>
       <div class="resumen" id="f-resumen"></div>
+      <div class="filtros">
+        <label>Mostrar <select id="f-ver"><option value="faltan">No están en Laudus</option><option value="frenada">Frenadas</option><option value="pedida">Pedidas</option>
+          <option value="ingresada">Ingresadas</option><option value="excluida">Excluidas</option><option value="todas">Todas</option></select></label>
+        <label>Buscar <input id="f-buscar" placeholder="proveedor, RUT, folio, monto, motivo"></label>
+        <button class="b" id="f-recargar">Actualizar</button>
+      </div>
       <div class="tabla"><table>
-        <thead><tr><th>Emisión</th><th>Tipo</th><th>Folio</th><th>Proveedor</th><th class="num">Total</th><th>Estado</th><th>Motivo y detalle</th><th>Destino o tratamiento</th></tr></thead>
+        <thead><tr><th>Emisión</th><th>Tipo</th><th>Folio</th><th>Proveedor</th><th class="num">Total</th><th>Estado</th><th>Detalle</th></tr></thead>
         <tbody id="f-filas"></tbody>
       </table></div>
-      </details>
     </section>
 
     <section id="tab-cartola" class="oculto">
@@ -311,14 +313,17 @@
     </section>
 
     <section id="tab-proveedores" class="oculto">
-      <h2>Proveedores</h2>
-      <p class="sub">Una fila general por proveedor. Si sus facturas exentas y afectas se tratan distinto, agrega la fila de esa clase: manda sobre la general en lo que traiga. La cuenta es el número del plan de cuentas (en blanco = se copia de su última factura de esa clase). «Desembolsos» = cobra derechos e IVA de importación por cuenta nuestra: su tarjeta no nace sola con el total de la factura.</p>
+      <h2>Reglas</h2>
+      <p class="sub">Única fuente de reglas de caso. Una fila por proveedor y clase; la primera es la fila por defecto, para todo proveedor sin fila propia. La forma de cierre es lo que se espera, no una obligación: sirve para el vencimiento y para ordenar candidatos. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
       <div class="filtros">
         <label>Buscar <input id="pv-buscar" placeholder="nombre o RUT"></label>
-        <button class="b" id="pv-nuevo">Agregar proveedor</button>
+        <label>Mostrar <select id="pv-ver"><option value="">Todas</option><option value="propuesta">Propuestas</option><option value="vigente">Vigentes</option></select></label>
+        <button class="b" id="pv-nuevo">Agregar fila</button>
+        <button class="b verde" id="pv-todas">Aceptar todas las propuestas</button>
       </div>
+      <div class="resumen" id="pv-resumen"></div>
       <div class="tabla"><table>
-        <thead><tr><th>Proveedor</th><th>Clase</th><th>Cuenta</th><th>Plazo (días)</th><th>Forma de pago</th><th>Desembolsos</th><th>Transporte o aduana</th><th>Prioridad</th><th></th></tr></thead>
+        <thead><tr><th>Proveedor</th><th>Clase</th><th>Estado</th><th>Cuenta</th><th>Forma de cierre esperada</th><th>Plazo (días)</th><th>Quién rinde o a qué tercero</th><th>Desembolsos</th><th class="num">Facturas este mes</th><th></th></tr></thead>
         <tbody id="pv-filas"></tbody>
       </table></div>
     </section>
@@ -487,122 +492,56 @@ async function cargarPendientes() {
   } catch (e) { $("#pend").innerHTML = ""; aviso(e.message, "error"); }
 }
 
-// ---------- facturas recibidas ----------
+// ---------- registro (todo el SII y su estado) ----------
 let FACS = [];
+const estadoFac = (f) => !f.cumplida_en ? (f.estado === "pedida" ? "pedida" : "frenada") : f.destino === "no lleva" ? "excluida" : "ingresada";
 const numFacturas = () => { const n = FACS.filter((f) => !f.cumplida_en).length; $("#f-n").textContent = FACS.length ? `(${n})` : ""; };
 async function cargarFacturas() {
-  $("#f-filas").innerHTML = '<tr><td colspan="8" class="vacio">Cargando…</td></tr>';
-  try { FACS = await rpc("fac_lista"); numFacturas(); pintarToca(); pintarFacturas(); }
+  $("#f-filas").innerHTML = '<tr><td colspan="7" class="vacio">Cargando…</td></tr>';
+  try { FACS = await rpc("fac_lista"); numFacturas(); pintarFacturas(); }
   catch (e) { $("#f-filas").innerHTML = ""; aviso(e.message, "error"); }
-}
-// Lo que le toca a Jose, agrupado por acción. El número de «sin procesar» es el indicador, no su lista de tareas.
-function pintarToca() {
-  const ab = FACS.filter((f) => !f.cumplida_en), suma = (l) => pesos(l.reduce((a, f) => a + Number(f.total || 0), 0)) || "$0";
-  const clase = (f) => Number(f.exento) > 0 ? "exenta" : "afecta";
-  const grupos = (l, k) => { const m = new Map(); l.forEach((f) => { const x = k(f); if (!m.has(x)) m.set(x, []); m.get(x).push(f); }); return [...m.entries()]; };
-  const laudus = new URL("../cromtek-laudus/", location.href.split("#")[0].split("?")[0].replace(/[^/]*$/, "")).href;
-  const ped = ab.filter((f) => f.estado === "pedida");
-  const dir = ped.filter((f) => (f.lote || "").includes("directas")), mir = ped.filter((f) => !(f.lote || "").includes("directas"));
-  const sinFicha = (f) => (f.detalle || "").startsWith("Este RUT no tiene en Laudus");   // ni una factura suya en Laudus: falta su id de proveedor
-  const cta = ab.filter((f) => ["sin precedente", "precedentes distintos"].includes(f.motivo) && !sinFicha(f));
-  const fondo = ab.filter((f) => f.destino === "fondo por rendir" && !f.persona && f.estado !== "pedida");
-  const trat = ab.filter((f) => f.estado === "ingresada");
-  const hechos = new Set([...ped, ...cta, ...fondo, ...trat]);
-  const mio = ab.filter((f) => !hechos.has(f));
-  const ver = (txt, t = "ver") => `<button class="b" data-ver="${esc(txt)}">${t}</button>`;
-  const linea = (a, b, c) => `<tr><td>${a}</td><td class="num" style="white-space:nowrap">${b}</td><td style="white-space:nowrap">${c || ""}</td></tr>`;
-  const bloque = (titulo, sub, filas) => `<h3 style="margin:18px 0 4px">${titulo}</h3>${sub ? `<p class="sub" style="margin:0 0 6px">${sub}</p>` : ""}<div class="tabla"><table><tbody>${filas || '<tr><td class="vacio">Nada.</td></tr>'}</tbody></table></div>`;
-  const nAcc = (dir.length ? 1 : 0) + (mir.length ? 1 : 0) + grupos(cta, (f) => f.rut + clase(f)).length + fondo.length + trat.length;
-  let h = `<div class="resumen"><span>Te tocan <b>${nAcc}</b> acciones</span><span>Indicador · facturas sin procesar: <b>${ab.length}</b> (${suma(ab)}). No es tu lista de tareas.</span></div>`;
-  h += bloque("1 · Esperan tu aprobación en cromtek-laudus", `Se aprueba solo allá: <a href="${laudus}" target="_blank" rel="noopener">abrir cromtek-laudus</a> y buscar el lote por su nombre.`,
-    (dir.length ? linea(`<b>Directas</b> · lote «${esc(dir[0].lote)}»<br><span class="sub" style="margin:0">Precedente claro de la misma clase, monto del SII, sin desembolsos y con plazo en la tabla. Se aprueban de una vez.<br>${esc([...new Set(dir.map((f) => f.proveedor))].join(" · "))}</span>`, `${dir.length} · ${suma(dir)}`, ver("directas")) : "")
-    + grupos(mir, (f) => f.lote_motivo || "sin motivo").map(([m, l]) => linea(`<b>Para mirar</b> · lote «${esc(l[0].lote || "")}»<br><span class="sub" style="margin:0">${esc(m)}<br>${esc([...new Set(l.map((f) => f.proveedor))].join(" · "))}</span>`, `${l.length} · ${suma(l)}`, ver(m.slice(0, 28)))).join(""));
-  h += bloque("2 · Proveedores sin cuenta por elegir", "Una vez por proveedor y clase. La cuenta queda en la tabla de proveedores, vale para las siguientes, y sus facturas se piden solas.",
-    grupos(cta, (f) => f.rut + "|" + clase(f)).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => linea(`<b>${esc(l[0].proveedor)}</b> · ${clase(l[0])}s<br><span class="sub" style="margin:0">${esc(l[0].motivo)}: ${esc(l[0].detalle || "")}</span>`, `${l.length} · ${suma(l)}`,
-      `<button class="b" data-fac="${l[0].id}" data-cuenta="${clase(l[0])}" data-rut="${esc(l[0].rut)}">Elegir cuenta</button> ${ver(l[0].rut)}`)).join(""));
-  h += bloque("3 · Decisiones puntuales", "",
-    fondo.map((f) => linea(`<b>${esc(f.proveedor)}</b> · folio ${esc(f.folio)}<br><span class="sub" style="margin:0">Gasto que pagó una persona: ¿de quién es el fondo por rendir?</span>`, pesos(f.total), `<button class="b" data-fac="${f.id}" data-destino="fondo por rendir">Decir de quién</button>`)).join("")
-    + trat.map((f) => linea(`<b>${esc(f.proveedor)}</b> · folio ${esc(f.folio)}<br><span class="sub" style="margin:0">Ingresada en Laudus, falta su tratamiento de pago. ${esc((f.detalle || "").split(" Tratamiento:")[1] || "")}</span>`, pesos(f.total), ver(String(f.folio), "elegir en la lista"))).join(""));
-  h += bloque("No requiere nada de Jose", "Espera a que PAGOS construya algo. Está aquí para que el indicador cuadre.",
-    grupos(mio, (f) => sinFicha(f) ? "proveedor sin ninguna factura en Laudus: falta leer su ficha de proveedor para poder pedirla" : f.motivo ? f.motivo + ": falta construir cómo se ingresa" : (f.detalle || "").startsWith("Lleva otro impuesto") ? "lleva otro impuesto: falta saber cómo se pide a Laudus" : f.destino === "fondo por rendir" ? "fondo por rendir: falta el cruce contra el fondo" : "otro").map(([m, l]) => linea(`${esc(m)}<br><span class="sub" style="margin:0">${esc([...new Set(l.map((f) => f.proveedor + " " + f.folio))].join(" · "))}</span>`, `${l.length} · ${suma(l)}`, ver(String(l[0].folio)))).join(""));
-  $("#f-toca").innerHTML = h;
-  $("#f-det-n").textContent = `· ${ab.length} sin procesar`;
 }
 function pintarFacturas() {
   const q = $("#f-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#f-ver").value;
-  const abiertas = FACS.filter((f) => !f.cumplida_en);
-  const espera = (f) => !f.cumplida_en && f.estado !== "pedida" && f.estado !== "ingresada";
-  const lista = FACS.filter((f) => ver === "todas" || (ver === "abiertas" && !f.cumplida_en) || (ver === "decidir" && espera(f))
-      || (ver === "pedidas" && !f.cumplida_en && f.estado === "pedida") || (ver === "reclamo" && f.pendiente_sii) || (ver === "cerradas" && f.cumplida_en))
-    .filter((f) => !q || `${f.proveedor} ${f.rut || ""} ${f.folio} ${f.total} ${f.motivo || ""} ${f.destino || ""} ${f.detalle || ""} ${f.lote || ""} ${f.lote_motivo || ""}`.toLowerCase().replace(/\./g, "").includes(q));
-  const cuenta = (fn) => abiertas.filter(fn).length;
-  const motivos = {}; abiertas.filter((f) => f.motivo).forEach((f) => { motivos[f.motivo] = (motivos[f.motivo] || 0) + 1; });
-  $("#f-resumen").innerHTML = `<span>Sin procesar: <b>${abiertas.length} · ${pesos(abiertas.reduce((a, f) => a + Number(f.total || 0), 0))}</b></span>
-    <span>Pedidas a Laudus: <b>${cuenta((f) => f.estado === "pedida")}</b></span>
-    <span>Ingresadas sin tratamiento de pago: <b>${cuenta((f) => f.estado === "ingresada")}</b></span>
-    <span>Fondo por rendir: <b>${cuenta((f) => f.destino === "fondo por rendir")}</b></span>
-    <span>En plazo de reclamo en el SII: <b>${FACS.filter((f) => f.pendiente_sii).length}</b></span>
-    ${Object.entries(motivos).map(([m, n]) => `<span>${esc(m)}: <b>${n}</b></span>`).join("")}`;
-  const estado = (f) => f.cumplida_en ? `<span class="chip">${esc(f.tratamiento || f.destino || "procesada")}</span>`
-    : f.estado === "pedida" ? `<span class="chip falta">pedida · n.º ${esc(f.pedido)}</span>`
-    : f.estado === "ingresada" ? '<span class="chip falta">ingresada · elige el tratamiento de pago</span>' 
-    : f.destino ? `<span class="chip falta">${esc(f.destino)}</span>` : '<span class="chip falta">sin clasificar</span>';
-  const tratar = (f) => [["ya pagada", "Ya pagada"], ["contra anticipo", "Contra anticipo"], ["por pagar", "Por pagar"], ["pago agrupado", "Pago agrupado"]]
-    .map(([d, t]) => `<button class="b" data-fac="${f.id}" data-trat="${d}">${t}</button>`).join(" ");
-  const elegir = (f) => ["sin precedente", "precedentes distintos"].includes(f.motivo) && f.rut ? `<button class="b" data-fac="${f.id}" data-cuenta="${Number(f.exento) > 0 ? "exenta" : "afecta"}" data-rut="${esc(f.rut)}">Elegir cuenta</button> ` : "";
-  const botones = (f) => !f.cumplida_en && f.estado === "ingresada" ? tratar(f) + ` <button class="b" data-fac="${f.id}" data-trat="por pagar" data-doc="1">Por pagar · monto del documento</button>` : !espera(f) ? "" : elegir(f) + [["pago directo", "Pago directo"], ["fondo por rendir", "Fondo por rendir"], ["din", "DIN"], ["rechazada", "Rechazar"]]
-    .filter(([d]) => d !== f.destino).map(([d, t]) => `<button class="b" data-fac="${f.id}" data-destino="${d}">${t}</button>`).join(" ");
-  $("#f-filas").innerHTML = lista.map((f) => `<tr><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td>
-    <td class="num">${pesos(f.total) || "$0"}</td><td>${estado(f)}${f.pendiente_sii ? '<br><span class="chip">en plazo de reclamo</span>' : ""}</td>
-    <td>${f.motivo ? `<b>${esc(f.motivo)}</b>${f.detalle ? "<br>" : ""}` : ""}<span class="sub" style="margin:0">${esc(f.detalle || "")}</span></td>
-    <td style="white-space:nowrap">${botones(f)}</td></tr>`).join("") || '<tr><td colspan="8" class="vacio">Nada aquí.</td></tr>';
-}
-$("#f-toca").addEventListener("click", (ev) => {
-  const b = ev.target.closest("button[data-ver]"); if (b) { $("#f-ver").value = "abiertas"; $("#f-buscar").value = b.dataset.ver; $("#f-det").open = true; pintarFacturas(); $("#f-det").scrollIntoView({ behavior: "smooth" }); return; }
-  clicFactura(ev);
-});
-$("#f-filas").addEventListener("click", (ev) => clicFactura(ev));
-async function clicFactura(ev) {
-  const b = ev.target.closest("button[data-fac]"); if (!b) return;
-  if (b.dataset.cuenta) {
-    const n = prompt(`Número de la cuenta contable para las facturas ${b.dataset.cuenta}s de este proveedor (vale para las siguientes):`); if (!n || !n.trim()) return;
-    b.disabled = true;
-    try {
-      await rpc("pag_condicion_guardar", { p: { rut: b.dataset.rut, clase: b.dataset.cuenta, cuenta: n.trim() } });
-      const r = await rpc("fac_destino", { p_id: Number(b.dataset.fac), p_destino: "pago directo", p_nota: null });
-      aviso("Cuenta guardada. Factura: " + r, "ok"); await cargarFacturas();
-    } catch (e) { aviso(e.message, "error"); b.disabled = false; }
-    return;
-  }
-  if (b.dataset.trat && b.dataset.doc) {
-    const monto = prompt("Monto que cobra el documento (factura más desembolsos), sin puntos:"); if (!monto || !/^\d+$/.test(monto.trim())) return;
-    const vence = prompt("Vencimiento del documento (AAAA-MM-DD):"); if (!vence || !/^\d{4}-\d{2}-\d{2}$/.test(vence.trim())) return;
-    const origen = prompt("¿De dónde sale? (por ejemplo: estado de cuenta DHL 29-12, o el documento)"); if (!origen || !origen.trim()) return;
-    b.disabled = true;
-    try { const r = await rpc("fac_tratamiento", { p_id: Number(b.dataset.fac), p_tratamiento: "por pagar", p_ref: JSON.stringify({ monto: Number(monto.trim()), vence: vence.trim(), origen: origen.trim() }) }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
-    catch (e) { aviso(e.message, "error"); b.disabled = false; }
-    return;
-  }
-  if (b.dataset.trat) {
-    const trat = b.dataset.trat; let ref = null;
-    if (trat === "ya pagada") { ref = prompt("¿Dónde se pagó? El id del movimiento de la cartola, o la rendición:"); if (!ref || !ref.trim()) return; }
-    if (trat === "por pagar") { ref = prompt("Plazo en días desde la emisión (en blanco = el de la tabla de proveedores):"); if (ref === null) return; }
-    if (trat === "contra anticipo") { ref = prompt("Documento del anticipo (en blanco = el saldo a favor abierto del proveedor):"); if (ref === null) return; }
-    b.disabled = true;
-    try { const r = await rpc("fac_tratamiento", { p_id: Number(b.dataset.fac), p_tratamiento: trat, p_ref: ref }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
-    catch (e) { aviso(e.message, "error"); b.disabled = false; }
-    return;
-  }
-  const destino = b.dataset.destino; let nota = null;
-  if (destino === "rechazada") { nota = prompt("Motivo del rechazo:"); if (!nota || !nota.trim()) return; }
-  if (destino === "fondo por rendir") { nota = prompt("¿De quién es el fondo? (se puede dejar en blanco)"); if (nota === null) return; }
-  b.disabled = true;
-  try { const r = await rpc("fac_destino", { p_id: Number(b.dataset.fac), p_destino: destino, p_nota: nota }); aviso("Factura: " + r, "ok"); await cargarFacturas(); }
-  catch (e) { aviso(e.message, "error"); b.disabled = false; }
+  const suma = (l) => pesos(l.reduce((a, f) => a + Number(f.total || 0), 0)) || "$0", de = (e) => FACS.filter((f) => estadoFac(f) === e);
+  const fre = de("frenada"), ped = de("pedida"), motivos = {};
+  fre.forEach((f) => { const m = f.motivo || "por pedir"; motivos[m] = (motivos[m] || 0) + 1; });
+  $("#f-resumen").innerHTML = `<span>Facturas del SII que no están en Laudus: <b>${fre.length + ped.length}</b></span>
+    <span>Pedidas, esperan aprobación: <b>${ped.length} · ${suma(ped)}</b>${ped.length ? " · lote «" + esc([...new Set(ped.map((f) => f.lote))].join("», «")) + "»" : ""}</span>
+    <span>Frenadas: <b>${fre.length} · ${suma(fre)}</b></span>${Object.entries(motivos).map(([m, n]) => `<span>${esc(m)}: <b>${n}</b></span>`).join("")}`;
+  const lista = FACS.filter((f) => ver === "todas" || estadoFac(f) === ver || (ver === "faltan" && !f.cumplida_en))
+    .filter((f) => !q || `${f.proveedor} ${f.rut || ""} ${f.folio} ${f.total} ${f.motivo || ""} ${f.detalle || ""} ${f.lote || ""}`.toLowerCase().replace(/\./g, "").includes(q));
+  const chip = (f) => { const e = estadoFac(f);
+    return e === "frenada" ? `<span class="chip falta">frenada</span><br><b>${esc(f.motivo || "por pedir")}</b>` : e === "pedida" ? `<span class="chip">pedida · n.º ${esc(f.pedido)}</span>`
+      : e === "excluida" ? '<span class="chip">excluida</span>' : '<span class="chip">ingresada</span>'; };
+  $("#f-filas").innerHTML = lista.map((f) => `<tr${estadoFac(f) === "frenada" ? ' style="background:var(--ambar-suave)"' : ""}><td>${fecha(f.emision)}</td><td>${esc(f.tipo)}</td><td class="mono">${esc(f.folio)}</td>
+    <td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="num">${pesos(f.total) || "$0"}</td><td>${chip(f)}</td>
+    <td><span class="sub" style="margin:0">${esc(f.detalle || "")}</span></td></tr>`).join("") || '<tr><td colspan="7" class="vacio">Nada aquí.</td></tr>';
 }
 $("#f-buscar").addEventListener("input", pintarFacturas);
 $("#f-ver").addEventListener("change", pintarFacturas);
 $("#f-recargar").addEventListener("click", cargarFacturas);
+const leerLatin = (file) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(r.error); r.readAsText(file, "ISO-8859-1"); });
+const resumenCarga = (r) => `${r.documentos || 0} documentos (${r.nuevos || 0} nuevos). Pedidas ahora: ${r.pedidas ?? "—"}${r.lote ? " en el lote «" + r.lote + "»" : ""}. Frenadas: ${r.frenadas ?? "—"}. ${r.registro || ""}`;
+$("#f-cargar").addEventListener("click", async () => {
+  const archivos = [...$("#f-archivo").files]; if (!archivos.length) { aviso("Elige el archivo del Registro de Compras que bajaste del SII.", "error"); return; }
+  $("#f-cargar").disabled = true;
+  try {
+    for (const a of archivos) {
+      const m = a.name.match(/RCV_COMPRA_(REGISTRO|PENDIENTE)_[0-9Kk-]+_(\d{4})(\d{2})/);
+      if (!m) throw new Error(`«${a.name}» no tiene el nombre que le pone el SII (RCV_COMPRA_REGISTRO_… o RCV_COMPRA_PENDIENTE_…).`);
+      const r = await rpc("fac_cargar", { p_csv: await leerLatin(a), p_origen: m[1] === "REGISTRO" ? "registro" : "pendiente", p_periodo: `${m[2]}-${m[3]}` });
+      aviso(`${a.name}: ${resumenCarga(r)}`, "ok");
+    }
+    $("#f-archivo").value = ""; await cargarFacturas();
+  } catch (e) { aviso(e.message, "error"); }
+  $("#f-cargar").disabled = false;
+});
+$("#f-reintentar").addEventListener("click", async () => {
+  $("#f-reintentar").disabled = true;
+  try { aviso(resumenCarga(await rpc("fac_cargar", { p_csv: null, p_origen: null, p_periodo: null })), "ok"); await cargarFacturas(); } catch (e) { aviso(e.message, "error"); }
+  $("#f-reintentar").disabled = false;
+});
 
 // ---------- cartola ----------
 async function cargarCartola() {
@@ -812,55 +751,61 @@ $("#pe-cuenta").addEventListener("change", () => PERSONAL && pintarPersonal());
 $("#pe-viejos").addEventListener("change", () => PERSONAL && pintarPersonal());
 $("#pe-recargar").addEventListener("click", cargarPersonal);
 
-// ---------- proveedores (condiciones por proveedor y clase) ----------
-let PROVS = [];
+// ---------- reglas (panel: una fila por proveedor y clase) ----------
+let PANEL = { filas: [], formas: [], edita: false };
 async function cargarProveedores() {
-  $("#pv-filas").innerHTML = '<tr><td colspan="8" class="vacio">Cargando…</td></tr>';
-  try {
-    PROVS = await rpc("pag_condiciones");
-    if (!CUENTAS) { try { CUENTAS = {}; (await rpc("pag_cuentas", {})).forEach((c) => { CUENTAS[c.id] = c; }); } catch (e) { CUENTAS = {}; } }
-    pintarProveedores();
-  } catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
+  $("#pv-filas").innerHTML = '<tr><td colspan="10" class="vacio">Cargando…</td></tr>';
+  try { PANEL = await rpc("pag_condiciones"); pintarProveedores(); }
+  catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 function pintarProveedores() {
-  const q = $("#pv-buscar").value.trim().toLowerCase().replace(/\./g, "");
-  const orden = { todas: 0, exenta: 1, afecta: 2 };
-  const filas = PROVS.filter((c) => !q || `${c.nombre} ${c.rut}`.toLowerCase().includes(q))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre) || a.rut.localeCompare(b.rut) || orden[a.clase] - orden[b.clase]);
-  const sel = (v, ops) => ops.map(([x, t]) => `<option value="${x}" ${String(v ?? "") === x ? "selected" : ""}>${t}</option>`).join("");
+  const q = $("#pv-buscar").value.trim().toLowerCase().replace(/\./g, ""), ver = $("#pv-ver").value;
+  const props = PANEL.filas.filter((c) => c.estado === "propuesta");
+  $("#pv-todas").style.display = PANEL.edita && props.length ? "" : "none";
+  $("#pv-todas").textContent = `Aceptar todas las propuestas (${props.length})`;
+  $("#pv-resumen").innerHTML = `<span>Vigentes: <b>${PANEL.filas.length - props.length}</b></span><span>Propuestas por revisar: <b>${props.length}</b></span>${PANEL.edita ? "" : "<span>Tu usuario no edita el panel: lo que guardes queda como propuesta.</span>"}`;
+  const sel = (v, ops) => ops.map(([x, t]) => `<option value="${esc(x)}" ${String(v ?? "") === x ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const filas = PANEL.filas.filter((c) => (!ver || c.estado === ver) && (!q || `${c.nombre} ${c.rut}`.toLowerCase().includes(q)));
   $("#pv-filas").innerHTML = filas.map((c) => {
-    const gen = c.clase === "todas", cta = c.cuenta_id && CUENTAS[c.cuenta_id] ? CUENTAS[c.cuenta_id] : null;
-    const tiene = (k) => PROVS.some((x) => x.rut === c.rut && x.clase === k);
-    return `<tr data-rut="${esc(c.rut)}" data-clase="${c.clase}">
-      <td>${gen ? `<b>${esc(c.nombre)}</b><br><span class="mono">${esc(c.rut)}</span>` : ""}</td>
-      <td>${gen ? "general" : `<b>${c.clase}</b>`}</td>
-      <td><input data-k="cuenta" size="9" value="${esc(cta ? cta.numero : c.cuenta_id || "")}" title="${esc(cta ? cta.nombre : "")}" placeholder="${gen ? "la anterior" : "la general"}"></td>
-      <td><input data-k="plazo_dias" size="4" value="${c.plazo_dias ?? ""}" placeholder="${gen ? "" : "general"}"></td>
-      <td><select data-k="forma_pago">${gen ? "" : '<option value="">la general</option>'}${sel(c.forma_pago, [["plazo", "a plazo"], ["inmediato", "inmediato"], ["agrupado", "agrupado mensual"]])}</select></td>
-      <td><select data-k="desembolsos">${sel(c.desembolsos === null || c.desembolsos === undefined ? "" : String(c.desembolsos), [["", gen ? "no" : "la general"], ["true", "sí"], ["false", "no"]])}</select></td>
-      <td>${gen ? `<select data-k="tipo">${sel(c.tipo || "simple", [["simple", "no"], ["flete", "sí · flete"], ["aeropuerto", "sí · aeropuerto"]])}</select>` : ""}</td>
-      <td>${gen ? `<select data-k="grupo">${sel(c.grupo, [["", "—"], ["P1", "P1"], ["P2", "P2"], ["P3", "P3"]])}</select>` : ""}</td>
-      <td style="white-space:nowrap"><button class="b" data-pv="guardar">Guardar</button>
-        ${gen ? ["exenta", "afecta"].filter((k) => !tiene(k)).map((k) => `<button class="b" data-pv="clase" data-nueva="${k}">+ ${k}</button>`).join(" ") : '<button class="b" data-pv="borrar">Quitar</button>'}</td></tr>`;
-  }).join("") || '<tr><td colspan="9" class="vacio">Nada aquí.</td></tr>';
+    const prop = c.estado === "propuesta";
+    return `<tr data-rut="${esc(c.rut)}" data-clase="${c.clase}" data-estado="${c.estado}"${prop ? ' style="background:var(--ambar-suave)"' : ""}>
+      <td><b>${esc(c.nombre)}</b><br><span class="mono">${c.rut === "*" ? "fila por defecto" : esc(c.rut)}</span>${c.respaldo ? `<br><span class="sub" style="margin:0">${esc(c.respaldo)}</span>` : ""}</td>
+      <td>${c.clase === "todas" ? "todas" : `<b>${c.clase}</b>`}</td>
+      <td><span class="chip ${prop ? "falta" : ""}">${c.estado}</span></td>
+      <td><input data-k="cuenta" size="9" value="${esc(c.cuenta || "")}" title="${esc(c.cuenta_nombre || "")}"><br><span class="sub" style="margin:0">${esc(c.cuenta_nombre || "")}</span></td>
+      <td><select data-k="forma_cierre">${sel(c.forma_cierre, [["", "—"], ...PANEL.formas.map((f) => [f.codigo, f.nombre])])}</select></td>
+      <td><input data-k="plazo_dias" size="4" value="${c.plazo_dias ?? ""}"></td>
+      <td><input data-k="quien" size="18" value="${esc(c.quien || "")}"></td>
+      <td><select data-k="desembolsos">${sel(c.desembolsos === true ? "true" : "false", [["false", "no"], ["true", "sí"]])}</select></td>
+      <td class="num">${c.n_mes || ""}</td>
+      <td style="white-space:nowrap">${prop && PANEL.edita ? '<button class="b verde" data-pv="aceptar">Aceptar</button> ' : ""}<button class="b" data-pv="guardar">${PANEL.edita ? "Guardar" : "Proponer"}</button>
+        ${c.rut === "*" && !prop ? "" : '<button class="b" data-pv="borrar">Quitar</button>'}</td></tr>`;
+  }).join("") || '<tr><td colspan="10" class="vacio">Nada aquí.</td></tr>';
 }
 $("#pv-buscar").addEventListener("input", pintarProveedores);
+$("#pv-ver").addEventListener("change", pintarProveedores);
 $("#pv-nuevo").addEventListener("click", async () => {
   const rut = prompt("RUT del proveedor (12345678-9):"); if (!rut || !rut.trim()) return;
+  const clase = (prompt("Clase: todas, exenta o afecta", "todas") || "").trim().toLowerCase(); if (!clase) return;
   const nombre = prompt("Nombre del proveedor:"); if (!nombre || !nombre.trim()) return;
-  try { aviso(await rpc("pag_condicion_guardar", { p: { rut: rut.trim(), clase: "todas", nombre: nombre.trim() } }), "ok"); await cargarProveedores(); $("#pv-buscar").value = rut.trim(); pintarProveedores(); }
+  try { aviso(await rpc("pag_condicion_guardar", { p: { rut: rut.trim(), clase, nombre: nombre.trim() } }), "ok"); await cargarProveedores(); $("#pv-buscar").value = rut.trim(); pintarProveedores(); }
   catch (e) { aviso(e.message, "error"); }
+});
+$("#pv-todas").addEventListener("click", async () => {
+  if (!confirm("Se aceptan todas las propuestas tal como están. Donde ya había una fila vigente, la propuesta la reemplaza.")) return;
+  try { aviso(await rpc("pag_condicion_guardar", { p: { accion: "aceptar_todas" } }), "ok"); await cargarProveedores(); } catch (e) { aviso(e.message, "error"); }
 });
 $("#pv-filas").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-pv]"); if (!b) return;
-  const tr = b.closest("tr"), base = { rut: tr.dataset.rut, clase: tr.dataset.clase };
-  let p;
-  if (b.dataset.pv === "clase") p = { rut: base.rut, clase: b.dataset.nueva, forma_pago: "" };
-  else if (b.dataset.pv === "borrar") { if (!confirm("¿Quitar la fila de esta clase? Vuelve a valer la general.")) return; p = { ...base, borrar: true }; }
-  else { p = { ...base }; tr.querySelectorAll("[data-k]").forEach((i) => { p[i.dataset.k] = i.value.trim(); }); if (p.desembolsos === "") p.desembolsos = null; else p.desembolsos = p.desembolsos === "true"; }
+  const tr = b.closest("tr"), p = { rut: tr.dataset.rut, clase: tr.dataset.clase, estado: tr.dataset.estado };
+  if (b.dataset.pv === "aceptar") p.accion = "aceptar";
+  else if (b.dataset.pv === "borrar") { if (!confirm("¿Quitar esta fila?")) return; p.accion = "borrar"; }
+  else { tr.querySelectorAll("[data-k]").forEach((i) => { p[i.dataset.k] = i.value.trim(); }); p.desembolsos = p.desembolsos === "true"; }
   b.disabled = true;
-  try { aviso(await rpc("pag_condicion_guardar", { p }), "ok"); await cargarProveedores(); }
-  catch (e) { aviso(e.message, "error"); b.disabled = false; }
+  try {
+    if (b.dataset.pv === "aceptar") { const q = { ...p, accion: "guardar" }; tr.querySelectorAll("[data-k]").forEach((i) => { q[i.dataset.k] = i.value.trim(); }); q.desembolsos = q.desembolsos === "true"; await rpc("pag_condicion_guardar", { p: q }); }
+    aviso(await rpc("pag_condicion_guardar", { p }), "ok"); await cargarProveedores();
+  } catch (e) { aviso(e.message, "error"); b.disabled = false; }
 });
 
 // ---------- propuestas ----------
@@ -969,7 +914,7 @@ async function cargarPrioridad() {
   $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
   $("#p-nuevo").classList.toggle("oculto", !(YO && YO.rol === "aprobador"));
   await cargarBenef();
-  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = (await rpc("pag_condiciones")).filter((c) => (c.clase || "todas") === "todas"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
+  try { await rpc("pag_avanzar"); await rpc("pag_cerrar_registradas"); await rpc("pag_recurrentes_llegaron"); PCOND = ((await rpc("pag_condiciones")).filas || []).filter((c) => c.clase === "todas" && c.estado === "vigente" && c.rut !== "*"); PTARJ = (await rpc("pag_tablero", { p_archivo: false })).filter((t) => ["llego", "receta", "aprobado"].includes(t.columna)); pintarPrioridad(); }
   catch (e) { $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
 function formLimpiar() {
