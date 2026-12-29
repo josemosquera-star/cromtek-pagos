@@ -39,6 +39,11 @@
   button.b.verde { background: var(--verde); border-color: var(--verde); color: #fff; }
   button.b.rojo { color: var(--rojo); border-color: #e9c4c1; }
   button.b:disabled { opacity: .5; cursor: default; }
+  /* Reglas: el nombre del proveedor queda fijo a la izquierda al correr la tabla */
+  #tab-proveedores th:first-child, #tab-proveedores td:first-child { position: sticky; left: 0; min-width: 190px; max-width: 240px; border-right: 1px solid var(--linea); }
+  #tab-proveedores td:first-child { background: var(--papel); z-index: 1; }
+  #tab-proveedores tr[data-estado="propuesta"] td:first-child { background: var(--ambar-suave); }
+  #tab-proveedores th:first-child { z-index: 2; }
   .tabla { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: auto; box-shadow: var(--sombra); }
   table { border-collapse: collapse; width: 100%; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
