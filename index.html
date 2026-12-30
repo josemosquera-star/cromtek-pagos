@@ -1112,20 +1112,23 @@ async function cargarApartados() {
   try { APART = await rpc("pag_apartados"); pintarApartados(); }
   catch (e) { $("#ap-bloque").innerHTML = `<div class="sub">No se pudo leer el apartado para DIN: ${esc(e.message)}</div>`; }
 }
-const AP_EST = { estimada: ["Estimada", "falta"], exacta: ["Exacta", ""], pagada: ["Pagada", ""] };
 function pintarApartados() {
-  const a = APART, vivas = a.filas.filter((x) => x.estado !== "pagada"), est = vivas.filter((x) => x.estado === "estimada"), sinMonto = vivas.filter((x) => x.monto == null), mueve = puedeMover();
-  const fila = (x) => { const [t, k] = AP_EST[x.estado];
-    const como = x.monto_mano != null ? `escrito a mano${x.exacto != null ? `; el exacto es ${pesos(x.exacto)}` : x.estimado != null ? `; el estimado es ${pesos(x.estimado)}` : ""}` : x.estado === "pagada" ? "pagada el " + fecha(x.pagada_el) : x.exacto != null ? (x.folios.length ? "DIN " + x.folios.join(", ") : "según la provisión del despacho " + x.despacho)
-      : x.total_po == null ? "falta el valor de lo que queda por llegar" : Number(x.total_po) === 0 ? "no queda nada por llegar" : `por llegar ${esc(x.moneda || "USD")} ${num(x.por_llegar)}${x.dolar_fijo ? ", con el dólar fijo" : ""}${(x.en_otro || []).map((o) => `. La PO ${esc(o.po)} se cuenta en el embarque ${esc(o.embarque)}`).join("")}`;
-    return `<tr><td><b>${esc(x.nombre || x.embarque_id)}</b></td><td>${esc(x.proveedor || "")}</td><td>${esc(x.po || "")}</td><td>${esc(x.via || "")}</td><td><span class="chip ${k}">${t}</span></td>
-      <td class="num"><b>${x.monto == null ? "sin monto" : (x.estado === "estimada" && x.monto_mano == null ? "~ " : "") + pesos(x.monto)}</b></td><td>${como}${x.nota ? `<div class="t2">${esc(x.nota)}</div>` : ""}</td>
-      <td>${mueve && x.estado !== "pagada" ? `<button class="b" data-apmano="${x.embarque_id}">Cambiar monto</button>` : ""}</td></tr>`; };
-  const nota = (n) => `<tr><td colspan="4">${esc(n.titulo)}</td><td><span class="chip falta">Nota a mano</span></td><td class="num"><b>${pesos(n.monto)}</b></td><td>anotada por ${esc(n.por)}. Sale sola cuando COMEX mande el embarque con esas PO</td>
-      <td>${mueve ? `<button class="b" data-apnota="${esc(n.clave)}">Ya no va</button>` : ""}</td></tr>`;
-  $("#ap-bloque").innerHTML = `<div class="tarjetas"><div class="tarjeta ${a.total ? "" : "cero"}"><div class="n">${plata(a.total)}</div><div class="t">Apartado para DIN</div><div class="m">embarques: ${vivas.length} · estimados: ${est.length}${a.notas.length ? ` · notas a mano: ${a.notas.length}` : ""}</div></div></div>
-    ${a.reglas_ok ? "" : '<div class="espera">Falta aceptar en Reglas el porcentaje y el dólar fijo: hasta entonces los embarques estimados no tienen monto.</div>'}${sinMonto.length && a.reglas_ok ? `<div class="espera">${sinMonto.length} embarques todavía sin monto: no están en la suma.</div>` : ""}
-    ${a.filas.length + a.notas.length ? `<div class="tabla" style="max-height:300px;overflow:auto"><table><thead><tr><th>Embarque</th><th>Proveedor</th><th>PO</th><th>Vía</th><th>Estado</th><th class="num">Apartado</th><th>De dónde sale</th><th></th></tr></thead><tbody>${vivas.map(fila).join("")}${a.notas.map(nota).join("")}${a.filas.filter((x) => x.estado === "pagada").map(fila).join("")}</tbody></table></div>` : ""}`;
+  const a = APART, est = a.filas.filter((x) => x.estado === "estimada"), sinMonto = a.filas.filter((x) => x.monto == null), mueve = puedeMover(), hoy = hoyISO();
+  const como = (x) => x.monto_mano != null ? `escrito a mano${x.exacto != null ? `; el exacto es ${pesos(x.exacto)}` : x.estimado != null ? `; el estimado es ${pesos(x.estimado)}` : ""}` : x.exacto != null ? (x.folios.length ? "DIN " + x.folios.join(", ") : "según la provisión del despacho " + esc(x.despacho))
+    : x.total_po == null ? "falta el valor de lo que queda por llegar" : Number(x.total_po) === 0 ? "no queda nada por llegar" : `por llegar ${esc(x.moneda || "USD")} ${num(x.por_llegar)}${x.dolar_fijo ? ", con el dólar fijo" : ""}${(x.en_otro || []).map((o) => `. La PO ${esc(o.po)} se cuenta en el embarque ${esc(o.embarque)}`).join("")}`;
+  const tarjeta = (x) => `<div class="ptj" style="cursor:default;margin:0">
+    <div class="t1">${esc(x.proveedor || "Sin proveedor")} <span class="sub" style="margin:0">· embarque ${esc(x.nombre || x.embarque_id)}</span></div>
+    <div class="t2" style="color:var(--tinta)">${x.po ? "PO " + esc(x.po) : "sin PO"}</div>
+    <div class="t3"><span>${x.llega ? `${x.llega < hoy ? "debía llegar el" : "llega el"} ${fecha(x.llega)}` : "sin fecha de llegada"}</span>
+      <b>${x.monto == null ? "sin monto" : (x.estado === "estimada" && x.monto_mano == null ? "~ " : "") + pesos(x.monto)}</b></div>
+    <div class="t2"><span class="chip ${x.monto_mano != null || x.estado === "exacta" ? "" : "falta"}">${x.monto_mano != null ? "a mano" : x.estado === "exacta" ? "exacto" : "estimado"}</span> ${como(x)}</div>
+    ${mueve ? `<button class="b" style="margin-top:6px" data-apmano="${x.embarque_id}">Cambiar monto</button>` : ""}</div>`;
+  const nota = (n) => `<tr><td>${esc(n.titulo)}</td><td class="num">${pesos(n.monto)}</td><td>${(n.embarques || []).map((e) => `Embarque ${esc(e.embarque)}: ${e.din ? "DIN " + esc(e.din) : "todavía sin DIN"}`).join("<br>") || "sin embarque"}</td>
+      <td>${!n.abierta ? esc(n.nota.replace("Lo reemplaza", "Ya cerrada: la reemplaza")) : mueve ? `<button class="b" data-apnota="${esc(n.clave)}">Ya no va</button>` : "abierta"}</td></tr>`;
+  $("#ap-bloque").innerHTML = `<div class="tarjetas"><div class="tarjeta ${a.total ? "" : "cero"}"><div class="n">${plata(a.total)}</div><div class="t">Apartado para DIN</div><div class="m">embarques por agente de aduana sin la DIN pagada: ${a.filas.length} · estimados: ${est.length}</div></div></div>
+    ${a.reglas_ok ? "" : '<div class="espera">Falta aceptar en Reglas el porcentaje y el dólar fijo: hasta entonces los embarques estimados no tienen monto.</div>'}${sinMonto.length && a.reglas_ok ? `<div class="espera">Embarques todavía sin monto, que no están en la suma: ${sinMonto.length}.</div>` : ""}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:start;margin:8px 0">${a.filas.map(tarjeta).join("")}</div>
+    ${a.notas.length ? `<details open><summary class="sub">Notas a mano antiguas: ${a.notas.length}. No suman en el número</summary><div class="tabla"><table><thead><tr><th>Nota</th><th class="num">Monto</th><th>Embarques con esas PO</th><th></th></tr></thead><tbody>${a.notas.map(nota).join("")}</tbody></table></div></details>` : ""}`;
 }
 $("#ap-bloque").addEventListener("click", async (ev) => {
   const m = ev.target.closest("[data-apmano]"), n = ev.target.closest("[data-apnota]"); if (!m && !n) return;
