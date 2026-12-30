@@ -392,7 +392,7 @@
 
     <section id="tab-proveedores" class="oculto">
       <h2>Reglas</h2>
-      <p class="sub">Qué se hace con cada proveedor. Lo amarillo espera tu decisión. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
+      <p class="sub">Qué se hace con cada pago que se repite y con cada proveedor. Lo amarillo espera tu decisión. Solo Jose edita; lo demás queda como propuesta hasta que la acepte.</p>
       <div class="filtros">
         <label>Buscar <input id="pv-buscar" placeholder="nombre o RUT"></label>
         <label>Mostrar <select id="pv-ver"><option value="">Todas</option><option value="propuesta">Propuestas</option><option value="vigente">Vigentes</option></select></label>
@@ -400,6 +400,7 @@
         <button class="b verde" id="pv-todas">Aceptar todas las propuestas</button>
         <button class="b" id="pv-sobran" style="display:none"></button>
       </div>
+      <div id="as-reglas"></div>
       <div class="resumen" id="pv-resumen"></div>
       <div id="pv-filas"></div>
     </section>
@@ -844,7 +845,7 @@ $("#pe-recargar").addEventListener("click", cargarPersonal);
 let PANEL = { filas: [], formas: [], edita: false };
 async function cargarProveedores() {
   $("#pv-filas").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { PANEL = await rpc("pag_condiciones"); pintarProveedores(); }
+  try { PANEL = await rpc("pag_condiciones"); pintarProveedores(); cargarReglasAsientos(); }
   catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 const CLASES = { todas: "Todas sus facturas", afecta: "Facturas afectas", exenta: "Facturas exentas", "con exento": "Afectas con monto exento", "sin exento": "Afectas sin monto exento" };
@@ -921,6 +922,35 @@ function pintarProveedores() {
   }).join("") || '<div class="vacio">Nada aquí.</div>';
   const v = $("#pv-vacios"); if (v) v.addEventListener("toggle", () => { RVACIOS = v.open; });
 }
+// ---------- reglas de los asientos que se arman solos ----------
+let AREGLAS = [];
+async function cargarReglasAsientos() {
+  try { AREGLAS = (await rpc("pag_recurrentes")).filter((r) => r.asiento); pintarReglasAsientos(); }
+  catch (e) { $("#as-reglas").innerHTML = ""; aviso(e.message, "error"); }
+}
+function pintarReglasAsientos() {
+  const edita = !!(PANEL && PANEL.edita), de = (e) => AREGLAS.filter((r) => r.asiento_estado === e);
+  const cuando = (r) => r.periodicidad === "por evento" ? "cada vez que aparezca" : `${r.periodicidad}, ${r.dia === 31 ? "fin de mes" : "cerca del día " + r.dia}`;
+  const cuanto = (r) => r.monto_es === "fijo" ? pesos(r.monto) : r.monto_min && r.monto_min !== r.monto_max ? `entre ${pesos(r.monto_min)} y ${pesos(r.monto_max)} aprox.` : `${pesos(r.monto)} aprox.`;
+  const donde = (r) => { const l = r.asiento.lineas; if (!l) return "de un banco nuestro al otro"; const i = l.find((x) => x.parte === "interes"); return `a la cuenta ${esc(l[0].nombre)}${i ? `, y el interés de la cuota a ${esc(i.nombre)}` : ""}`; };
+  const boton = (id, e, t, c) => `<button class="b ${c}" data-asiento="${id}" data-estado="${e}">${t}</button>`;
+  const fila = (r) => `<div class="rficha"><div class="cab"><b>${esc(r.que)} · ${esc(r.a_quien)}</b></div><div class="rlinea ${r.asiento_estado === "propuesta" ? "esp" : ""}">
+    <div class="cual">${{ propuesta: "Propuesta: todavía no funciona", vigente: "Funcionando", rechazada: "No se usa" }[r.asiento_estado]}</div>
+    <div class="dice">Va ${donde(r)}.</div><div class="det">${cuanto(r)}, ${cuando(r)}</div>${r.asiento_respaldo ? `<div class="det">Por qué: ${esc(r.asiento_respaldo)}</div>` : ""}
+    ${edita ? `<div class="bot">${r.asiento_estado === "propuesta" ? boton(r.id, "vigente", "Aceptar", "verde") + boton(r.id, "rechazada", "No usar", "") : r.asiento_estado === "vigente" ? boton(r.id, "rechazada", "Dejar de usar", "") : boton(r.id, "vigente", "Usar", "")}</div>` : ""}</div></div>`;
+  const props = de("propuesta"), otras = [...de("vigente"), ...de("rechazada")];
+  $("#as-reglas").innerHTML = `<div class="rgrupo"><h3>Pagos que se repiten: su asiento se arma solo <small>${props.length ? props.length + " por decidir" : ""}</small></h3>
+    <div class="sub" style="margin:2px 0 6px">Cuando el banco muestra el cargo, el asiento queda armado esperando tu aprobación en Laudus. Aceptar la regla no aprueba ningún asiento.</div>
+    ${edita && props.length ? `<div class="filtros">${boton("", "vigente", `Aceptar las ${props.length}`, "verde")}</div>` : ""}<div class="rfichas">${props.map(fila).join("")}</div>
+    ${otras.length ? `<details class="rgrupo"><summary><h3>Ya decididas <small>${otras.length}</small></h3></summary><div class="rfichas">${otras.map(fila).join("")}</div></details>` : ""}</div>`;
+}
+$("#as-reglas").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-asiento]"); if (!b) return;
+  const p = { asiento_estado: b.dataset.estado }; if (b.dataset.asiento) p.id = b.dataset.asiento;
+  b.disabled = true;
+  try { const n = await rpc("pag_recurrente_guardar", { p }); aviso(p.asiento_estado === "vigente" ? (n === 1 ? "Regla aceptada." : `${n} reglas aceptadas.`) : "Listo: esa regla no se usa.", "ok"); await cargarReglasAsientos(); }
+  catch (e) { b.disabled = false; aviso(e.message, "error"); }
+});
 $("#pv-buscar").addEventListener("input", pintarProveedores);
 $("#pv-ver").addEventListener("change", pintarProveedores);
 $("#pv-nuevo").addEventListener("click", async () => {
