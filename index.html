@@ -213,7 +213,7 @@
 
     <section id="tab-prioridad" class="oculto">
       <h2>Prioridad de pagos</h2>
-      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar. Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Antes de eso se busca cada factura en Laudus: la que parece pagada queda en «¿Ya pagada?». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
+      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar (en P3 se ordenan solas por vencimiento). Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Antes de eso se busca cada factura en Laudus: la que parece pagada queda en «¿Ya pagada?». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
       <div class="resumen" id="p-resumen"></div>
       <div class="filtros">
         <label>Buscar <input id="p-buscar" placeholder="título, a quién, monto, PO"></label>
@@ -1069,14 +1069,14 @@ $("#o-fuera").addEventListener("click", async (ev) => {
 // ---------- prioridad ----------
 // Qué tarjetas hay lo entrega pag_abiertas; la columna, el orden, el banco, la nota y el monto a pagar los guarda pag_orden.
 const PCOLS = [["duda", "¿Ya pagada?", ""], ["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
-  ["P3", "P3 · Dentro del plazo", ""], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", ""]];
+  ["P3", "P3 · Dentro del plazo", "Por vencimiento: arriba lo que vence primero"], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", ""]];
 let PTARJ = [], BENEF = [], PELEG = new Set(), PAUT = [];
 const norm = (s) => (s || "").toString().trim().toUpperCase().replace(/\./g, "");
 const puedeMover = () => YO && YO.rol === "aprobador";
 const columnaDe = (t) => t.transferencia ? "autorizacion" : t.posible ? "duda" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
 const porVence = (a, b) => (a.vence || "9999").localeCompare(b.vence || "9999") || Number(b.monto || 0) - Number(a.monto || 0) || a.clave.localeCompare(b.clave);
 const enOrden = (a, b) => (a.orden == null ? 1e9 : a.orden) - (b.orden == null ? 1e9 : b.orden) || porVence(a, b);
-const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2", "P3", "apartado"].includes(c) ? enOrden : porVence);
+const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2", "apartado"].includes(c) ? enOrden : porVence);
 const sumaT = (ts) => ts.reduce((a, t) => a + Number(t.monto || 0), 0);
 const plata = (n) => pesos(n) || "$0";
 async function cargarPrioridad() {
@@ -1148,7 +1148,7 @@ async function moverPagos(claves, col, antes) {
   if (col === "duda") return;      // ahí solo pone tarjetas el barrido
   if (col === "autorizacion") return pedirAutorizacion(claves);
   const p = { accion: "mover", claves, prioridad: ["sin", "rec"].includes(col) ? "" : col };
-  if (p.prioridad) {
+  if (p.prioridad && col !== "P3") {      // P3 va siempre por vencimiento
     const resto = enColumna(col).map((t) => t.clave).filter((k) => !claves.includes(k)), i = antes ? resto.indexOf(antes) : -1;
     resto.splice(i < 0 ? resto.length : i, 0, ...claves); p.orden = resto;
   }
