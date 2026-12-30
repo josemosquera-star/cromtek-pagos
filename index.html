@@ -1111,7 +1111,7 @@ function abrirPago(t) {
   f.elements["monto"].disabled = aut; f.elements["prioridad"].disabled = aut; f.elements["banco"].disabled = aut;
   $("#p-monto-hint").textContent = aut ? "En autorización: sácala de esa columna para cambiarla." : !manual && t.monto_base != null ? `La base calcula ${pesos(t.monto_base)}. Déjalo vacío para volver a ese monto.` : "";
   $("#p-submit").textContent = t ? "Guardar" : "Crear pago";
-  $("#p-quitar").classList.toggle("oculto", !(t && manual && !aut));
+  $("#p-quitar").classList.toggle("oculto", !(t && (manual || t.clase === "persona") && !aut));
   $("#p-dialogo").showModal();
 }
 $("#p-nuevo").addEventListener("click", () => abrirPago(null));
@@ -1127,7 +1127,9 @@ $("#p-form").addEventListener("submit", async (ev) => {
   catch (e) { $("#p-error").textContent = e.message; $("#p-error").style.color = "var(--rojo)"; }
 });
 $("#p-quitar").addEventListener("click", async () => {
-  try { await rpc("pag_orden", { p: { accion: "cerrar", clave: $("#p-form").elements["clave"].value, motivo: "ya no va" } }); $("#p-dialogo").close(); aviso("Pago cerrado: queda en el Historial.", "ok"); await cargarPrioridad(); }
+  const clave = $("#p-form").elements["clave"].value; let motivo = "ya no va";
+  if (clave.startsWith("rendicion-")) { motivo = prompt("¿Por qué ya no va? Queda anotado en el Historial."); if (motivo === null) return; }
+  try { await rpc("pag_orden", { p: { accion: "cerrar", clave, motivo } }); $("#p-dialogo").close(); aviso("Pago cerrado: queda en el Historial.", "ok"); await cargarPrioridad(); }
   catch (e) { $("#p-error").textContent = e.message; $("#p-error").style.color = "var(--rojo)"; }
 });
 
