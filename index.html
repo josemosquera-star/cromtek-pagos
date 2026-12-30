@@ -213,7 +213,7 @@
 
     <section id="tab-prioridad" class="oculto">
       <h2>Prioridad de pagos</h2>
-      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar (en P3 se ordenan solas por vencimiento). Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Lo que puede haber pagado el agente de aduana se junta en «Espera aduana» hasta que llega su factura; si pasan 30 días sin venir ahí, se revisa y se paga. Antes de todo se busca cada factura en Laudus: la que parece pagada queda en «¿Ya pagada?». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
+      <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar (en P3 se ordenan solas por vencimiento). Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Solo se pagan facturas: las provisiones del agente de aduana, y las facturas que él puede haber pagado, se juntan en «Espera aduana» hasta que llega su factura final; si pasan 30 días sin venir ahí, se revisa y se paga. Los recurrentes pasan solos a P2 cuando toca pagarlos. Antes de todo se busca cada factura en Laudus: la que parece pagada queda en «¿Ya pagada?». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
       <div class="resumen" id="p-resumen"></div>
       <div class="filtros">
         <label>Buscar <input id="p-buscar" placeholder="título, a quién, monto, PO"></label>
@@ -364,7 +364,7 @@
 
     <section id="tab-recurrentes" class="oculto">
       <h2>Pagos recurrentes</h2>
-      <p class="sub">Las obligaciones que no llegan con factura del SII, y los servicios que sí. Las de fecha fija aparecen solas en Prioridad cada mes, en la columna «Recurrentes», hasta que llega su cargo o su factura; las «por evento» solo sirven para reconocer sus cargos en la cartola.</p>
+      <p class="sub">Las obligaciones que no llegan con factura del SII, y los servicios que sí. Las de fecha fija aparecen solas en Prioridad cada mes, en la columna «Recurrentes», hasta que llega su cargo o su factura, y pasan a P2 unos días antes de vencer; las «por evento» solo sirven para reconocer sus cargos en la cartola.</p>
       <div class="filtros"><button class="b" id="r-nuevo">Agregar recurrente</button></div>
       <form class="form-rec oculto" id="r-form">
         <input type="hidden" name="id">
@@ -381,6 +381,7 @@
         <label>Hasta <input name="hasta" type="date"></label>
         <label>Cuotas total <input name="cuotas_total" type="number" min="1"></label>
         <label>Primera cuota n.º <input name="cuota_desde" type="number" min="1"></label>
+        <label title="Vacío: lo cobra el banco solo, no hay nada que transferir">Pasa a P2, días antes <input name="avisa_dias" type="number" min="0" max="30" value="3" placeholder="lo cobra el banco"></label>
         <label>Nota <input name="nota"></label>
         <label>&nbsp;<button class="b primario" type="submit">Guardar</button></label>
       </form>
@@ -1068,13 +1069,13 @@ $("#o-fuera").addEventListener("click", async (ev) => {
 
 // ---------- prioridad ----------
 // Qué tarjetas hay lo entrega pag_abiertas; la columna, el orden, el banco, la nota y el monto a pagar los guarda pag_orden.
-const PCOLS = [["duda", "¿Ya pagada?", ""], ["aduana", "Espera aduana", ""], ["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
-  ["P3", "P3 · Dentro del plazo", "Por vencimiento: arriba lo que vence primero"], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", ""]];
+const PCOLS = [["duda", "¿Ya pagada?", ""], ["aduana", "Espera aduana", "", "No se paga: provisiones, y facturas que pudo pagar el agente"], ["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
+  ["P3", "P3 · Dentro del plazo", "", "Por vencimiento: arriba lo que vence primero"], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", "", "El próximo de cada uno. El que toca pagar pasa solo a P2"]];
 let PTARJ = [], BENEF = [], PELEG = new Set(), PAUT = [];
 const norm = (s) => (s || "").toString().trim().toUpperCase().replace(/\./g, "");
 const puedeMover = () => YO && YO.rol === "aprobador";
 // lo que puede haber pagado el agente de aduana va siempre junto, sea del proveedor que sea: mientras no se aclare no se puede pagar, así que no hay nada que priorizar
-const columnaDe = (t) => t.transferencia ? "autorizacion" : t.posible ? "duda" : t.clase === "factura" && (t.espera_legajo || t.revisar_legajo) ? "aduana" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
+const columnaDe = (t) => t.transferencia ? "autorizacion" : t.posible ? "duda" : ["factura", "provisión"].includes(t.clase) && (t.espera_legajo || t.revisar_legajo) ? "aduana" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
 const porVence = (a, b) => (a.vence || "9999").localeCompare(b.vence || "9999") || Number(b.monto || 0) - Number(a.monto || 0) || a.clave.localeCompare(b.clave);
 const enOrden = (a, b) => (a.orden == null ? 1e9 : a.orden) - (b.orden == null ? 1e9 : b.orden) || porVence(a, b);
 const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2", "apartado"].includes(c) ? enOrden : porVence);
@@ -1148,7 +1149,7 @@ document.addEventListener("click", async (ev) => {
 async function moverPagos(claves, col, antes) {
   if (["duda", "aduana"].includes(col)) return;      // ahí solo pone tarjetas el sistema
   const enAduana = PTARJ.filter((t) => claves.includes(t.clave) && columnaDe(t) === "aduana");
-  if (enAduana.length) return aviso(enAduana.some((t) => t.espera_legajo) ? "Espera la factura de Camaggi: puede venir pagada ahí. Sale sola de esta columna." : "Primero confirma que no la pagó Camaggi, con «Ya la revisé».", "error");
+  if (enAduana.length) return aviso(enAduana.some((t) => t.espera_legajo) ? enAduana.some((t) => t.clase === "provisión") ? "Es una provisión: no se paga. Se paga la factura final cuando llegue." : "Espera la factura del agente de aduana: puede venir pagada ahí. Sale sola de esta columna." : "Primero confirma que no la pagó el agente de aduana, con «Ya la revisé».", "error");
   if (col === "autorizacion") return pedirAutorizacion(claves);
   const p = { accion: "mover", claves, prioridad: ["sin", "rec"].includes(col) ? "" : col };
   if (p.prioridad && col !== "P3") {      // P3 va siempre por vencimiento
@@ -1201,7 +1202,7 @@ function tarjetaHTML(t) {
     ${puedeMover() && c !== "autorizacion" ? `<input type="checkbox" class="elegir" title="Elegir para mover varias juntas" ${PELEG.has(t.clave) ? "checked" : ""}>` : ""}
     <div class="t1">${esc(t.titulo)}</div>
     <div class="t2">${t.clase === "factura" ? "" : esc(t.a_quien || "")}${t.clase === "manual" && t.documento ? " · " + esc(t.documento) : ""}${c === "autorizacion" && t.banco ? (t.clase === "factura" ? "" : " · ") + esc(t.banco) : ""}</div>
-    ${t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo o se cumplan 30 días">espera legajo de aduana</span></div>' : ""}${t.revisar_legajo ? `<div class="t2"><span class="tag P1" title="Pasaron 30 días y no ha venido en ningún legajo de aduana">no vino en legajo: revisar</span>${puedeMover() && c !== "autorizacion" ? ` <button class="b" data-revisada="${esc(t.clave)}">Ya la revisé</button>` : ""}</div>` : ""}
+    ${t.espera_legajo && t.clase === "provisión" ? '<div class="t2"><span class="tag P1" title="Es una estimación. Se paga la factura final del agente de aduana">provisión: no se paga</span></div>' : t.espera_legajo ? '<div class="t2"><span class="tag P1" title="Va por el agente de aduana. No se puede pagar hasta que llegue el legajo o se cumplan 30 días">espera legajo de aduana</span></div>' : ""}${t.revisar_legajo ? `<div class="t2"><span class="tag P1" title="Pasaron 30 días y no ha venido en ningún legajo de aduana">no vino en legajo: revisar</span>${puedeMover() && c !== "autorizacion" ? ` <button class="b" data-revisada="${esc(t.clave)}">Ya la revisé</button>` : ""}</div>` : ""}
     <div class="t3"><span class="${t.vence && t.vence < hoy && c !== "autorizacion" ? "vencida" : ""}">${!t.vence ? "sin fecha" : (t.clase === "persona" || t.clase === "provisión" ? "desde " : "vence ") + fecha(t.vence)}</span>
       <b>${t.monto == null ? "sin monto" : (t.aproximado ? "~ " : "") + pesos(t.monto)}</b></div>
     ${t.monto_base != null && t.monto !== t.monto_base ? `<div class="t2">Pones ${pesos(t.monto)}; el documento dice ${pesos(t.monto_base)}</div>` : ""}
@@ -1220,18 +1221,18 @@ function pintarPrioridad() {
   const q = $("#p-buscar").value.trim().toLowerCase().replace(/\./g, ""), hoy = hoyISO(), rec = $("#p-rec").value, limite = rec === "todas" ? "9999-12-31" : enDias(hoy, Number(rec));
   const pasa = (t) => !q || `${t.titulo} ${t.a_quien} ${t.rut || ""} ${t.monto} ${t.documento || ""} ${t.nota_pago || ""} ${t.nota || ""}`.toLowerCase().replace(/\./g, "").includes(q);
   const de = (c) => enColumna(c).filter(pasa), ya = de("P1").concat(de("P2")), ap = de("apartado"), au = de("autorizacion"), sin = de("sin");
-  const venc = PTARJ.filter((t) => pasa(t) && t.vence && t.vence < hoy && columnaDe(t) !== "autorizacion"), recs = de("rec"), prox = recs.filter((t) => !t.vence || t.vence <= enDias(hoy, 35));
+  const venc = PTARJ.filter((t) => pasa(t) && t.vence && t.vence < hoy && !["autorizacion", "aduana"].includes(columnaDe(t))), recs = de("rec"), prox = recs.filter((t) => !t.vence || t.vence <= enDias(hoy, 35));
   $("#p-resumen").innerHTML = [["Para pagar ya (P1 + P2)", ya], ["En autorización", au], ["Apartado", ap], ["Sin priorizar", sin], ["Vencidas", venc], ["Recurrentes próximos 35 días", prox]]
     .map(([n, l]) => `<span>${n}: <b>${l.length} · ${plata(sumaT(l))}</b></span>`).join("");
   const alto = {}; document.querySelectorAll("#p-kanban .pcol").forEach((x) => { alto[x.dataset.p] = x.scrollTop; });     // cada columna queda donde estaba
-  $("#p-kanban").innerHTML = PCOLS.map(([p, nombre, cls]) => {
+  $("#p-kanban").innerHTML = PCOLS.map(([p, nombre, cls, ayuda]) => {
     let ts = de(p), fuera = [], cuerpo;
     if (p === "rec") { fuera = ts.filter((t) => t.vence && t.vence > limite); ts = ts.filter((t) => !t.vence || t.vence <= limite); }
     if (p === "autorizacion") {
       cuerpo = [...new Set(ts.map((t) => t.transferencia))].map((id) => { const g = ts.filter((t) => t.transferencia === id), todos = PTARJ.filter((t) => t.transferencia === id);
         return `<div class="grupo-tr"><div class="t2"><b>${pesos(g[0].transferencia_total)}</b>${g[0].banco ? " desde " + esc(g[0].banco) : ""}${todos.length > 1 ? ` · ${todos.length} pagos en una transferencia` : ""}<br>espera su cargo desde el ${fecha(g[0].autorizada_en.slice(0, 10))}</div>${g.map(tarjetaHTML).join("")}</div>`; }).join("");
     } else cuerpo = ts.map(tarjetaHTML).join("");
-    return `<div class="pcol ${cls}" data-p="${p}"><h3>${puedeMover() && p !== "autorizacion" && ts.length ? `<label title="Elegir todas las de esta columna"><input type="checkbox" class="todas">${nombre}</label>` : `<span>${nombre}</span>`}<b>${ts.length} · ${plata(sumaT(ts))}</b></h3>${cuerpo}
+    return `<div class="pcol ${cls}" data-p="${p}"><h3>${puedeMover() && p !== "autorizacion" && ts.length ? `<label title="Elegir todas las de esta columna"><input type="checkbox" class="todas">${nombre}</label>` : `<span>${nombre}</span>`}<b>${ts.length} · ${plata(sumaT(ts))}</b></h3>${ayuda ? `<div class="t2">${ayuda}</div>` : ""}${cuerpo}
       ${fuera.length ? `<div class="t2">Más adelante: ${fuera.length} · ${pesos(sumaT(fuera))}</div>` : ""}</div>`;
   }).join("");
   document.querySelectorAll("#p-kanban .pcol").forEach((x) => { x.scrollTop = alto[x.dataset.p] || 0; });
@@ -1483,7 +1484,7 @@ $("#r-filas").addEventListener("click", async (ev) => {
 });
 $("#r-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const p = {}; new FormData(ev.target).forEach((v, k) => { if (v !== "") p[k] = v; });
+  const p = {}; new FormData(ev.target).forEach((v, k) => { if (v !== "" || k === "avisa_dias") p[k] = v; });
   try { await rpc("pag_recurrente_guardar", { p }); ev.target.classList.add("oculto"); aviso("Recurrente guardado.", "ok"); cargarRecurrentes(); }
   catch (e) { aviso(e.message, "error"); }
 });
