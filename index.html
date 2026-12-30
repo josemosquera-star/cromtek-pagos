@@ -928,7 +928,7 @@ function pintarProveedores() {
 // ---------- números sueltos del panel ----------
 function pintarParametros() {
   const l = PANEL.parametros || [];
-  $("#pa-reglas").innerHTML = l.length ? `<div class="rgrupo"><h3>Plata apartada para las DIN</h3><div class="sub" style="margin:2px 0 6px">Estimado de cada embarque: total de la PO × tipo de cambio × porcentaje. Cambiarlos recalcula los que siguen estimados.</div><div class="rfichas">${l.map((q) => `<div class="rficha"><div class="rlinea ${q.estado === "propuesta" ? "esp" : ""}">
+  $("#pa-reglas").innerHTML = l.length ? `<div class="rgrupo"><h3>Plata apartada para las DIN</h3><div class="sub" style="margin:2px 0 6px">Estimado de cada embarque: lo que queda por llegar de sus PO × tipo de cambio × porcentaje. Cambiarlos recalcula los que siguen estimados.</div><div class="rfichas">${l.map((q) => `<div class="rficha"><div class="rlinea ${q.estado === "propuesta" ? "esp" : ""}">
     <div class="cual">${q.estado === "propuesta" ? "Propuesta: todavía no funciona" : "Funcionando"}</div><div class="dice">${esc(q.nombre)}</div>
     <div class="bot"><input data-pval inputmode="decimal" size="7" aria-label="${esc(q.nombre)}" value="${esc(q.valor)}"> <button class="b ${q.estado === "propuesta" && PANEL.edita ? "verde" : "primario"}" data-param="${esc(q.clave)}">${!PANEL.edita ? "Proponer" : q.estado === "propuesta" ? "Aceptar" : "Guardar"}</button></div></div></div>`).join("")}</div></div>` : "";
 }
@@ -1117,7 +1117,7 @@ function pintarApartados() {
   const a = APART, vivas = a.filas.filter((x) => x.estado !== "pagada"), est = vivas.filter((x) => x.estado === "estimada"), sinMonto = vivas.filter((x) => x.monto == null), mueve = puedeMover();
   const fila = (x) => { const [t, k] = AP_EST[x.estado];
     const como = x.monto_mano != null ? `escrito a mano${x.exacto != null ? `; el exacto es ${pesos(x.exacto)}` : x.estimado != null ? `; el estimado es ${pesos(x.estimado)}` : ""}` : x.estado === "pagada" ? "pagada el " + fecha(x.pagada_el) : x.exacto != null ? (x.folios.length ? "DIN " + x.folios.join(", ") : "según la provisión del despacho " + x.despacho)
-      : x.total_po == null ? "falta el total de la PO" : `total ${esc(x.moneda || "USD")} ${num(x.total_po)}${x.dolar_fijo ? ", con el dólar fijo" : ""}`;
+      : x.total_po == null ? "falta el valor de lo que queda por llegar" : Number(x.total_po) === 0 ? "no queda nada por llegar" : `por llegar ${esc(x.moneda || "USD")} ${num(x.por_llegar)}${x.dolar_fijo ? ", con el dólar fijo" : ""}${(x.en_otro || []).map((o) => `. La PO ${esc(o.po)} se cuenta en el embarque ${esc(o.embarque)}`).join("")}`;
     return `<tr><td><b>${esc(x.nombre || x.embarque_id)}</b></td><td>${esc(x.proveedor || "")}</td><td>${esc(x.po || "")}</td><td>${esc(x.via || "")}</td><td><span class="chip ${k}">${t}</span></td>
       <td class="num"><b>${x.monto == null ? "sin monto" : (x.estado === "estimada" && x.monto_mano == null ? "~ " : "") + pesos(x.monto)}</b></td><td>${como}${x.nota ? `<div class="t2">${esc(x.nota)}</div>` : ""}</td>
       <td>${mueve && x.estado !== "pagada" ? `<button class="b" data-apmano="${x.embarque_id}">Cambiar monto</button>` : ""}</td></tr>`; };
