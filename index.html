@@ -1122,18 +1122,20 @@ function pintarApartados() {
     <div class="t3"><span>${x.llega ? `${x.llega < hoy ? "debía llegar el" : "llega el"} ${fecha(x.llega)}` : "sin fecha de llegada"}</span>
       <b>${x.monto == null ? "sin monto" : (x.estado === "estimada" && x.monto_mano == null ? "~ " : "") + pesos(x.monto)}</b></div>
     <div class="t2"><span class="chip ${x.monto_mano != null || x.estado === "exacta" ? "" : "falta"}">${x.monto_mano != null ? "a mano" : x.estado === "exacta" ? "exacto" : "estimado"}</span> ${como(x)}</div>
-    ${mueve ? `<button class="b" style="margin-top:6px" data-apmano="${x.embarque_id}">Cambiar monto</button>` : ""}</div>`;
+    ${mueve ? `<button class="b" style="margin-top:6px" data-apmano="${x.embarque_id}">Cambiar monto</button> <button class="b" style="margin-top:6px" data-apno="${x.embarque_id}">Desestimar</button>` : ""}</div>`;
   const nota = (n) => `<tr><td>${esc(n.titulo)}</td><td class="num">${pesos(n.monto)}</td><td>${(n.embarques || []).map((e) => `Embarque ${esc(e.embarque)}: ${e.din ? "DIN " + esc(e.din) : "todavía sin DIN"}`).join("<br>") || "sin embarque"}</td>
-      <td>${!n.abierta ? esc(n.nota.replace("Lo reemplaza", "Ya cerrada: la reemplaza")) : mueve ? `<button class="b" data-apnota="${esc(n.clave)}">Ya no va</button>` : "abierta"}</td></tr>`;
+      <td>${mueve ? `<button class="b" data-apnota="${esc(n.clave)}">Ya no va</button>` : "abierta"}</td></tr>`;
   $("#ap-bloque").innerHTML = `<div class="tarjetas"><div class="tarjeta ${a.total ? "" : "cero"}"><div class="n">${plata(a.total)}</div><div class="t">Apartado para DIN</div><div class="m">embarques por agente de aduana sin la DIN pagada: ${a.filas.length} · estimados: ${est.length}</div></div></div>
     ${a.reglas_ok ? "" : '<div class="espera">Falta aceptar en Reglas el porcentaje y el dólar fijo: hasta entonces los embarques estimados no tienen monto.</div>'}${sinMonto.length && a.reglas_ok ? `<div class="espera">Embarques todavía sin monto, que no están en la suma: ${sinMonto.length}.</div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-items:start;margin:8px 0">${a.filas.map(tarjeta).join("")}</div>
-    ${a.notas.length ? `<details open><summary class="sub">Notas a mano antiguas: ${a.notas.length}. No suman en el número</summary><div class="tabla"><table><thead><tr><th>Nota</th><th class="num">Monto</th><th>Embarques con esas PO</th><th></th></tr></thead><tbody>${a.notas.map(nota).join("")}</tbody></table></div></details>` : ""}`;
+    ${a.notas.length ? `<details open><summary class="sub">Notas a mano antiguas: ${a.notas.length}. No suman en el número</summary><div class="tabla"><table><thead><tr><th>Nota</th><th class="num">Monto</th><th>Embarques con esas PO</th><th></th></tr></thead><tbody>${a.notas.map(nota).join("")}</tbody></table></div></details>` : ""}
+    ${a.desestimados.length ? `<details><summary class="sub">Desestimados: ${a.desestimados.length}. No suman</summary>${a.desestimados.map((x) => `<div class="sub" style="margin:4px 0">${esc(x.proveedor || "")} · embarque ${esc(x.nombre || x.embarque_id)} · PO ${esc(x.po || "")} ${mueve ? `<button class="b" data-apsi="${x.embarque_id}">Volver a contar</button>` : ""}</div>`).join("")}</details>` : ""}`;
 }
 $("#ap-bloque").addEventListener("click", async (ev) => {
-  const m = ev.target.closest("[data-apmano]"), n = ev.target.closest("[data-apnota]"); if (!m && !n) return;
+  const m = ev.target.closest("[data-apmano]"), n = ev.target.closest("[data-apnota]"), no = ev.target.closest("[data-apno]"), si = ev.target.closest("[data-apsi]"); if (!m && !n && !no && !si) return;
   let p;
-  if (m) { const x = APART.filas.find((y) => String(y.embarque_id) === m.dataset.apmano), v = prompt(`Monto apartado para ${x.nombre || x.embarque_id}. Vacío = el que calcula la base.`, x.monto_mano ?? ""); if (v === null) return;
+  if (no || si) p = { accion: "apartado", embarque: (no || si).dataset[no ? "apno" : "apsi"], desestimar: !!no };
+  else if (m) { const x = APART.filas.find((y) => String(y.embarque_id) === m.dataset.apmano), v = prompt(`Monto apartado para ${x.nombre || x.embarque_id}. Vacío = el que calcula la base.`, x.monto_mano ?? ""); if (v === null) return;
     const limpio = v.replace(/[$.\s]/g, ""); if (limpio && !/^\d+$/.test(limpio)) return aviso("Escribe solo el monto en pesos.", "error");
     p = { accion: "apartado", embarque: x.embarque_id, monto: limpio }; }
   else { if (!confirm("¿Quitar esta nota? Queda en el Historial.")) return; p = { accion: "cerrar", clave: n.dataset.apnota, motivo: "ya no va" }; }
