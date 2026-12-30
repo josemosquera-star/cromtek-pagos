@@ -294,7 +294,7 @@
       <div class="tabla"><table>
         <thead><tr><th>Fecha</th><th>Banco</th><th>De quién</th><th class="num">Monto</th><th>Podría ser</th></tr></thead>
         <tbody id="o-abonos"></tbody></table></div>
-      <div class="seccion" id="o-s4">4 · Documentos del correo NO LEÍDOS</div>
+      <div class="seccion" id="o-s4">4 · Documentos con un problema</div>
       <p class="sub">Llegaron por correo y no se pudieron leer, o no cuadran con su total. No crean tarjetas ni cierran facturas hasta que se lean bien.</p>
       <div class="tabla"><table>
         <thead><tr><th>Fecha</th><th>Qué es</th><th>De quién</th><th>Motivo</th><th>Correo</th></tr></thead>
@@ -1066,13 +1066,27 @@ async function cargarPool() {
     POOL = await rpc("pag_pool"); pintarPool();
   } catch (e) { $("#o-numeros").innerHTML = ""; aviso(e.message, "error"); }
 }
+// un documento de una rendición detenida: se decide aquí, con su foto
+const rendida = (l, cs, puede) => `<tr${l.antes || !l.concepto ? "" : ' style="color:var(--suave)"'}><td>${fecha(l.fecha)}</td><td>${{ 33: "Factura", 34: "Factura exenta", 39: "Boleta", 0: "Otro comprobante" }[l.tipo_doc] || ""} ${esc(l.folio || "")}<br><button class="b" data-rfoto="${esc(l.foto)}" style="padding:2px 9px;margin-top:4px">Ver foto</button></td>
+  <td>${esc(l.nombre || l.rut || "")}<br><span class="mono">${esc(l.detalle || "")}</span></td><td><b>${pesos(l.monto)}</b>${l.antes ? `<br>Repetido: ${esc(l.antes)}` : ""}</td>
+  <td>${puede ? `${l.antes ? `<button class="b" data-rlinea="${l.id}" data-dec="es otro documento">Es otro documento</button> ` : ""}${l.concepto ? "" : `<select data-rcon="${l.id}" aria-label="Concepto"><option value="">Elegir concepto…</option>${cs.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("")}</select> `}<button class="b rojo" data-rlinea="${l.id}" data-dec="anular">Anular</button>` : ""}</td></tr>`;
+async function decidirRendida(p) {
+  try { const r = await rpc("rinde_guardar", { p: { accion: "resolver", ...p } }); if (r && r.ok === false) throw new Error(r.error); aviso(r.falta ? "Guardado. Todavía falta: " + r.falta : r.estado === "sin documentos" ? "Anulado. Esa rendición quedó sin documentos." : `Listo: la rendición ${r.referencia} por ${pesos(r.total)} sigue su camino.`, "ok"); await cargarPool(); }
+  catch (e) { aviso(e.message, "error"); }
+}
+$("#o-noleidos").addEventListener("change", (ev) => { const s = ev.target.closest("[data-rcon]"); if (s && s.value) decidirRendida({ linea: s.dataset.rcon, decision: "concepto", concepto: s.value }); });
+$("#o-noleidos").addEventListener("click", async (ev) => {
+  const f = ev.target.closest("[data-rfoto]"), b = ev.target.closest("[data-rlinea]");
+  if (f) { const v = window.open("", "_blank"), { data, error } = await sb.storage.from("rendiciones").createSignedUrl(f.dataset.rfoto, 300); if (error) { if (v) v.close(); aviso("No pude abrir la foto: " + error.message, "error"); } else if (v) v.location = data.signedUrl; }
+  if (b) { const p = { linea: b.dataset.rlinea, decision: b.dataset.dec }; if (p.decision === "anular") { p.motivo = (prompt("¿Por qué se anula? Lo verá quien rindió.") || "").trim(); if (!p.motivo) return; } b.disabled = true; await decidirRendida(p); b.disabled = false; }
+});
 function pintarPool() {
   const p = POOL, q = $("#o-buscar").value.trim().toLowerCase().replace(/\./g, ""), puede = YO && YO.rol === "aprobador";
   const pasa = (x) => !q || JSON.stringify(x).toLowerCase().replace(/\./g, "").includes(q), suma = (l, k) => pesos(l.reduce((a, x) => a + Number(x[k] || 0), 0)) || "$0";
   const hora = (t) => t ? new Date(t).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
   const vacio = (n) => `<tr><td colspan="${n}" class="vacio">Nada aquí.</td></tr>`;
   $("#o-foto").innerHTML = `<span>Última conciliación: <b>${hora(p.conciliado)}</b></span><span>Laudus leído: <b>${hora(p.laudus_al)}</b></span><span>Cartola hasta: <b>${fecha(p.cartola_al)}</b></span>${p.error ? `<span class="chip falta">La última lectura de Laudus falló: ${esc(p.error)}</span>` : ""}`;
-  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos.concat(p.abonos || []), "Movimientos del banco sin identificar (cargos y abonos)", "monto", "o-s3"], [p.no_leidas || [], "Documentos del correo NO LEÍDOS", null, "o-s4"]]
+  $("#o-numeros").innerHTML = [[p.fuera, "Facturas del SII que no están en Laudus", "total", "o-s1"], [p.vencidas, "Facturas vencidas sin pago ni rendición", "por_pagar", "o-s2"], [p.movimientos.concat(p.abonos || []), "Movimientos del banco sin identificar (cargos y abonos)", "monto", "o-s3"], [p.no_leidas || [], "Documentos con un problema", null, "o-s4"]]
     .map(([l, t, k, s]) => `<div class="tarjeta link ${l.length ? "" : "cero"}" data-ir="${s}"><div class="n">${num(l.length)}</div><div class="t">${t}</div><div class="m">${k ? suma(l, k) : ""}</div></div>`).join("");
   $("#o-fuera").innerHTML = p.fuera.filter(pasa).map((f) => `<tr data-id="${f.id}"><td>${fecha(f.emision)}</td><td>${esc(f.proveedor)}<br><span class="mono">${esc(f.rut || "")}</span></td><td class="mono">${esc(f.folio)}</td><td class="num">${pesos(f.total)}</td>
     <td>${f.estado === "pedida" ? `<span class="chip">pedida · n.º ${esc(f.pedido)}</span> espera aprobación en cromtek-laudus` : `<b>${esc(f.motivo || "por pedir")}</b>`}<br><span class="sub" style="margin:0">${esc(f.detalle || "")}</span>${f.pista ? `<br><span class="chip falta">${esc(f.pista)}</span>` : ""}</td>
@@ -1082,8 +1096,8 @@ function pintarPool() {
   $("#o-mov").innerHTML = p.movimientos.filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.glosa)}${m.nombre ? `<br><span class="sub" style="margin:0">${esc(m.nombre)}</span>` : ""}</td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
   const DE = { proveedor: "proveedor", persona: "persona de la empresa", prestamista: "prestamista" };
   $("#o-abonos").innerHTML = (p.abonos || []).filter(pasa).map((m) => `<tr><td>${fecha(m.fecha)}</td><td>${esc(m.banco)}</td><td>${esc(m.nombre || m.rut)}<br><span class="sub" style="margin:0">${esc(DE[m.de] || m.de)} · ${esc(m.glosa)}</span></td><td class="num">${pesos(m.monto)}</td><td>${esc(m.candidatos || "")}</td></tr>`).join("") || vacio(5);
-  const DOC = { "legajo agencia": "Legajo de aduana", "provision agencia": "Provisión de la agencia", "estado de cuenta": "Estado de cuenta", rendicion: "Rendición", "solicitud de fondos": "Solicitud de fondos" };
-  $("#o-noleidos").innerHTML = (p.no_leidas || []).filter(pasa).map((d) => `<tr><td>${fecha(d.fecha)}</td><td>${esc(DOC[d.tipo] || d.tipo)}<br><span class="mono">${esc(d.referencia)}</span></td><td>${esc(d.de)}</td><td><span class="chip falta">NO LEÍDO</span> ${esc(d.motivo)}</td><td>${esc(d.origen || "")}</td></tr>`).join("") || vacio(5);
+  const DOC = { "legajo agencia": "Legajo de aduana", "provision agencia": "Provisión de la agencia", "estado de cuenta": "Estado de cuenta", rendicion: "Rendición", "solicitud de fondos": "Solicitud de fondos", "rendicion en curso": "Rendición" };
+  $("#o-noleidos").innerHTML = (p.no_leidas || []).filter(pasa).map((d) => `<tr><td>${fecha(d.fecha)}</td><td>${esc(DOC[d.tipo] || d.tipo)}<br><span class="mono">${esc(d.referencia)}</span></td><td>${esc(d.de)}</td><td><span class="chip falta">${d.lineas ? "DETENIDA" : "NO LEÍDO"}</span> ${esc(d.motivo)}</td><td>${esc(d.origen || "")}</td></tr>${(d.lineas || []).map((l) => rendida(l, p.conceptos || [], puede)).join("")}`).join("") || vacio(5);
   $("#o-dobles").innerHTML = p.dobles.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td><b>${d.a_favor ? "Saldo a favor con el proveedor, pago doble:" : "Posible pago doble:"}</b> ${esc(d.antes || "")} y después ${esc(d.ref)} del ${fecha(d.fecha)}</td></tr>`)
     .concat(p.cobradas.filter(pasa).map((d) => `<tr><td>${esc(d.proveedor)}</td><td class="mono">${esc(d.folio)}</td><td class="num">${pesos(d.monto)}</td><td>Aquí está cerrada (${esc(d.cierre)}), pero el proveedor la cobra al ${fecha(d.cobra_al)}</td></tr>`)).join("") || vacio(4);
 }
