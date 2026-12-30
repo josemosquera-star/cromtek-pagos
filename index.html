@@ -214,6 +214,7 @@
     <section id="tab-prioridad" class="oculto">
       <h2>Prioridad de pagos</h2>
       <p class="sub">Qué tarjetas hay lo decide la base: una por factura abierta, obligación o rendición, y sale sola cuando se paga. Dónde está cada una lo decides tú: arrástrala a su columna y a su lugar (en P3 se ordenan solas por vencimiento). Lo nuevo entra a la columna que su proveedor tiene en Reglas; si no tiene, a «Sin priorizar». Los fondos y rendiciones entran a P1. Solo se pagan facturas: las provisiones del agente de aduana, y las facturas que él puede haber pagado, se juntan en «Espera aduana» hasta que llega su factura final; si pasan 30 días sin venir ahí, se revisa y se paga. Los recurrentes pasan solos a P2 cuando toca pagarlos. Antes de todo se busca cada factura en Laudus: la que parece pagada queda en «¿Ya pagada?». Para una transferencia que paga varias, márcalas y arrástralas juntas a «En autorización».</p>
+      <div id="ap-bloque"></div>
       <div class="resumen" id="p-resumen"></div>
       <div class="filtros">
         <label>Buscar <input id="p-buscar" placeholder="título, a quién, monto, PO"></label>
@@ -401,6 +402,7 @@
         <button class="b verde" id="pv-todas">Aceptar todas las propuestas</button>
         <button class="b" id="pv-sobran" style="display:none"></button>
       </div>
+      <div id="pa-reglas"></div>
       <div id="as-reglas"></div>
       <div class="resumen" id="pv-resumen"></div>
       <div id="pv-filas"></div>
@@ -429,7 +431,7 @@
         <label data-manual>PO o referencia <input name="documento"></label>
         <label data-manual>Se paga el <input name="vence" type="date"></label>
         <label>Monto a pagar $ <input name="monto" type="number" min="1"><small id="p-monto-hint" class="sub"></small></label>
-        <label id="p-col-label">Columna <select name="prioridad"><option value="">Sin priorizar</option><option value="P1">P1 · hay que pagar</option><option value="P2">P2 · pagar pronto</option><option value="P3">P3 · dentro del plazo</option><option value="apartado">PO · dejar apartado</option></select></label>
+        <label id="p-col-label">Columna <select name="prioridad"><option value="">Sin priorizar</option><option value="P1">P1 · hay que pagar</option><option value="P2">P2 · pagar pronto</option><option value="P3">P3 · dentro del plazo</option></select></label>
         <label>Banco de salida <select name="banco"><option value="">—</option><option>Chile</option><option>BCI</option><option>Scotiabank</option><option>BICE</option><option>BancoEstado</option></select></label>
         <label style="grid-column:1/-1">Tu nota <textarea name="nota" rows="3" style="width:100%"></textarea></label>
         <div style="grid-column:1/-1" id="p-error" class="sub"></div>
@@ -846,7 +848,7 @@ $("#pe-recargar").addEventListener("click", cargarPersonal);
 let PANEL = { filas: [], formas: [], edita: false };
 async function cargarProveedores() {
   $("#pv-filas").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { PANEL = await rpc("pag_condiciones"); pintarProveedores(); cargarReglasAsientos(); }
+  try { PANEL = await rpc("pag_condiciones"); pintarParametros(); pintarProveedores(); cargarReglasAsientos(); }
   catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 const CLASES = { todas: "Todas sus facturas", afecta: "Facturas afectas", exenta: "Facturas exentas", "con exento": "Afectas con monto exento", "sin exento": "Afectas sin monto exento" };
@@ -923,6 +925,19 @@ function pintarProveedores() {
   }).join("") || '<div class="vacio">Nada aquí.</div>';
   const v = $("#pv-vacios"); if (v) v.addEventListener("toggle", () => { RVACIOS = v.open; });
 }
+// ---------- números sueltos del panel ----------
+function pintarParametros() {
+  const l = PANEL.parametros || [];
+  $("#pa-reglas").innerHTML = l.length ? `<div class="rgrupo"><h3>Plata apartada para las DIN</h3><div class="sub" style="margin:2px 0 6px">Estimado de cada embarque: total de la PO × tipo de cambio × porcentaje. Cambiarlos recalcula los que siguen estimados.</div><div class="rfichas">${l.map((q) => `<div class="rficha"><div class="rlinea ${q.estado === "propuesta" ? "esp" : ""}">
+    <div class="cual">${q.estado === "propuesta" ? "Propuesta: todavía no funciona" : "Funcionando"}</div><div class="dice">${esc(q.nombre)}</div>
+    <div class="bot"><input data-pval inputmode="decimal" size="7" aria-label="${esc(q.nombre)}" value="${esc(q.valor)}"> <button class="b ${q.estado === "propuesta" && PANEL.edita ? "verde" : "primario"}" data-param="${esc(q.clave)}">${!PANEL.edita ? "Proponer" : q.estado === "propuesta" ? "Aceptar" : "Guardar"}</button></div></div></div>`).join("")}</div></div>` : "";
+}
+$("#pa-reglas").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-param]"); if (!b) return;
+  b.disabled = true;
+  try { aviso(await rpc("pag_condicion_guardar", { p: { parametro: b.dataset.param, valor: b.parentElement.querySelector("[data-pval]").value.trim() } }), "ok"); await cargarProveedores(); }
+  catch (e) { b.disabled = false; aviso(e.message, "error"); }
+});
 // ---------- reglas de los asientos que se arman solos ----------
 let AREGLAS = [];
 async function cargarReglasAsientos() {
@@ -1070,7 +1085,7 @@ $("#o-fuera").addEventListener("click", async (ev) => {
 // ---------- prioridad ----------
 // Qué tarjetas hay lo entrega pag_abiertas; la columna, el orden, el banco, la nota y el monto a pagar los guarda pag_orden.
 const PCOLS = [["duda", "¿Ya pagada?", ""], ["aduana", "Espera aduana", "", "No se paga: provisiones, y facturas que pudo pagar el agente"], ["sin", "Sin priorizar", ""], ["autorizacion", "En autorización", ""], ["P1", "P1 · Hay que pagar", "p1"], ["P2", "P2 · Pagar pronto", "p2"],
-  ["P3", "P3 · Dentro del plazo", "", "Por vencimiento: arriba lo que vence primero"], ["apartado", "PO · Dejar apartado", ""], ["rec", "Recurrentes", "", "El próximo de cada uno. El que toca pagar pasa solo a P2"]];
+  ["P3", "P3 · Dentro del plazo", "", "Por vencimiento: arriba lo que vence primero"], ["rec", "Recurrentes", "", "El próximo de cada uno. El que toca pagar pasa solo a P2"]];
 let PTARJ = [], BENEF = [], PELEG = new Set(), PAUT = [];
 const norm = (s) => (s || "").toString().trim().toUpperCase().replace(/\./g, "");
 const puedeMover = () => YO && YO.rol === "aprobador";
@@ -1078,19 +1093,49 @@ const puedeMover = () => YO && YO.rol === "aprobador";
 const columnaDe = (t) => t.transferencia ? "autorizacion" : t.posible ? "duda" : ["factura", "provisión"].includes(t.clase) && (t.espera_legajo || t.revisar_legajo) ? "aduana" : t.prioridad || (t.clase === "obligación" || t.clase === "espera factura" ? "rec" : "sin");
 const porVence = (a, b) => (a.vence || "9999").localeCompare(b.vence || "9999") || Number(b.monto || 0) - Number(a.monto || 0) || a.clave.localeCompare(b.clave);
 const enOrden = (a, b) => (a.orden == null ? 1e9 : a.orden) - (b.orden == null ? 1e9 : b.orden) || porVence(a, b);
-const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2", "apartado"].includes(c) ? enOrden : porVence);
+const enColumna = (c) => PTARJ.filter((t) => columnaDe(t) === c).sort(["P1", "P2"].includes(c) ? enOrden : porVence);
 const sumaT = (ts) => ts.reduce((a, t) => a + Number(t.monto || 0), 0);
 const plata = (n) => pesos(n) || "$0";
 async function cargarPrioridad() {
   if (!PTARJ.length) $("#p-kanban").innerHTML = '<div class="vacio">Cargando…</div>';
   $("#p-nuevo").classList.toggle("oculto", !puedeMover()); $("#p-ingresar").classList.toggle("oculto", !puedeMover());
   try {
-    const [ab] = await Promise.all([rpc("pag_abiertas"), cargarBenef()]);
-    PTARJ = ab;
+    const [ab] = await Promise.all([rpc("pag_abiertas"), cargarBenef(), cargarApartados()]);
+    PTARJ = ab.filter((t) => t.prioridad !== "apartado" || t.transferencia);      // las notas antiguas salen en «Apartado para DIN»
     PELEG = new Set([...PELEG].filter((k) => PTARJ.some((t) => t.clave === k)));
     pintarPrioridad();
   } catch (e) { PTARJ = []; $("#p-kanban").innerHTML = ""; aviso(e.message, "error"); }
 }
+// ---------- apartado para DIN: una fila por embarque. COMEX lo manda, la base calcula el monto y el estado ----------
+let APART = null;
+async function cargarApartados() {
+  try { APART = await rpc("pag_apartados"); pintarApartados(); }
+  catch (e) { $("#ap-bloque").innerHTML = `<div class="sub">No se pudo leer el apartado para DIN: ${esc(e.message)}</div>`; }
+}
+const AP_EST = { estimada: ["Estimada", "falta"], exacta: ["Exacta", ""], pagada: ["Pagada", ""] };
+function pintarApartados() {
+  const a = APART, vivas = a.filas.filter((x) => x.estado !== "pagada"), est = vivas.filter((x) => x.estado === "estimada"), sinMonto = vivas.filter((x) => x.monto == null), mueve = puedeMover();
+  const fila = (x) => { const [t, k] = AP_EST[x.estado];
+    const como = x.monto_mano != null ? `escrito a mano${x.exacto != null ? `; el exacto es ${pesos(x.exacto)}` : x.estimado != null ? `; el estimado es ${pesos(x.estimado)}` : ""}` : x.estado === "pagada" ? "pagada el " + fecha(x.pagada_el) : x.exacto != null ? (x.folios.length ? "DIN " + x.folios.join(", ") : "según la provisión del despacho " + x.despacho)
+      : x.total_po == null ? "falta el total de la PO" : `total ${esc(x.moneda || "USD")} ${num(x.total_po)}${x.dolar_fijo ? ", con el dólar fijo" : ""}`;
+    return `<tr><td><b>${esc(x.nombre || x.embarque_id)}</b></td><td>${esc(x.proveedor || "")}</td><td>${esc(x.po || "")}</td><td>${esc(x.via || "")}</td><td><span class="chip ${k}">${t}</span></td>
+      <td class="num"><b>${x.monto == null ? "sin monto" : (x.estado === "estimada" && x.monto_mano == null ? "~ " : "") + pesos(x.monto)}</b></td><td>${como}${x.nota ? `<div class="t2">${esc(x.nota)}</div>` : ""}</td>
+      <td>${mueve && x.estado !== "pagada" ? `<button class="b" data-apmano="${x.embarque_id}">Cambiar monto</button>` : ""}</td></tr>`; };
+  const nota = (n) => `<tr><td colspan="4">${esc(n.titulo)}</td><td><span class="chip falta">Nota a mano</span></td><td class="num"><b>${pesos(n.monto)}</b></td><td>anotada por ${esc(n.por)}. Sale sola cuando COMEX mande el embarque con esas PO</td>
+      <td>${mueve ? `<button class="b" data-apnota="${esc(n.clave)}">Ya no va</button>` : ""}</td></tr>`;
+  $("#ap-bloque").innerHTML = `<div class="tarjetas"><div class="tarjeta ${a.total ? "" : "cero"}"><div class="n">${plata(a.total)}</div><div class="t">Apartado para DIN</div><div class="m">embarques: ${vivas.length} · estimados: ${est.length}${a.notas.length ? ` · notas a mano: ${a.notas.length}` : ""}</div></div></div>
+    ${a.reglas_ok ? "" : '<div class="espera">Falta aceptar en Reglas el porcentaje y el dólar fijo: hasta entonces los embarques estimados no tienen monto.</div>'}${sinMonto.length && a.reglas_ok ? `<div class="espera">${sinMonto.length} embarques todavía sin monto: no están en la suma.</div>` : ""}
+    ${a.filas.length + a.notas.length ? `<div class="tabla" style="max-height:300px;overflow:auto"><table><thead><tr><th>Embarque</th><th>Proveedor</th><th>PO</th><th>Vía</th><th>Estado</th><th class="num">Apartado</th><th>De dónde sale</th><th></th></tr></thead><tbody>${vivas.map(fila).join("")}${a.notas.map(nota).join("")}${a.filas.filter((x) => x.estado === "pagada").map(fila).join("")}</tbody></table></div>` : ""}`;
+}
+$("#ap-bloque").addEventListener("click", async (ev) => {
+  const m = ev.target.closest("[data-apmano]"), n = ev.target.closest("[data-apnota]"); if (!m && !n) return;
+  let p;
+  if (m) { const x = APART.filas.find((y) => String(y.embarque_id) === m.dataset.apmano), v = prompt(`Monto apartado para ${x.nombre || x.embarque_id}. Vacío = el que calcula la base.`, x.monto_mano ?? ""); if (v === null) return;
+    const limpio = v.replace(/[$.\s]/g, ""); if (limpio && !/^\d+$/.test(limpio)) return aviso("Escribe solo el monto en pesos.", "error");
+    p = { accion: "apartado", embarque: x.embarque_id, monto: limpio }; }
+  else { if (!confirm("¿Quitar esta nota? Queda en el Historial.")) return; p = { accion: "cerrar", clave: n.dataset.apnota, motivo: "ya no va" }; }
+  try { await rpc("pag_orden", { p }); aviso("Guardado.", "ok"); await cargarApartados(); } catch (e) { aviso(e.message, "error"); }
+});
 async function cargarBenef() {
   if (BENEF.length) return;
   try { BENEF = await rpc("pag_beneficiarios"); } catch (e) { BENEF = []; }
@@ -1104,12 +1149,12 @@ function abrirPago(t) {
   const f = $("#p-form"), manual = !t || t.clase === "manual", aut = !!(t && t.transferencia);
   f.reset(); $("#p-error").textContent = ""; f.elements["clave"].value = t ? t.clave : "";
   f.querySelectorAll("[data-manual]").forEach((x) => x.classList.toggle("oculto", !manual));
-  $("#p-cual").innerHTML = manual ? `<div class="seccion">${t ? "Pago creado a mano" : "Nuevo pago"} <span class="sub">— solo para lo que no tiene documento, como la plata apartada.</span></div>`
+  $("#p-cual").innerHTML = manual ? `<div class="seccion">${t ? "Pago creado a mano" : "Nuevo pago"} <span class="sub">— solo para lo que no tiene documento. La plata para las DIN sale sola arriba, por embarque.</span></div>`
     : `<div class="seccion">${esc(t.titulo)}</div><div class="sub" style="margin:0">${esc(t.a_quien || "")} ${esc(t.rut || "")}${t.vence ? " · vence " + fecha(t.vence) : ""}${t.nota ? "<br>" + esc(t.nota) : ""}</div>`;
   if (t) {
     ["titulo", "a_quien", "rut", "documento", "vence", "prioridad", "banco"].forEach((k) => { f.elements[k].value = t[k] == null ? "" : String(t[k]); });
     f.elements["monto"].value = t.monto == null ? "" : t.monto; f.elements["nota"].value = t.nota_pago || "";
-  } else f.elements["prioridad"].value = "apartado";
+  } else f.elements["prioridad"].value = "P1";
   f.elements["monto"].disabled = aut; f.elements["prioridad"].disabled = aut; f.elements["banco"].disabled = aut;
   $("#p-monto-hint").textContent = aut ? "En autorización: sácala de esa columna para cambiarla." : !manual && t.monto_base != null ? `La base calcula ${pesos(t.monto_base)}. Déjalo vacío para volver a ese monto.` : "";
   $("#p-submit").textContent = t ? "Guardar" : "Crear pago";
@@ -1220,9 +1265,9 @@ async function asignarBanco(claves, banco) {
 function pintarPrioridad() {
   const q = $("#p-buscar").value.trim().toLowerCase().replace(/\./g, ""), hoy = hoyISO(), rec = $("#p-rec").value, limite = rec === "todas" ? "9999-12-31" : enDias(hoy, Number(rec));
   const pasa = (t) => !q || `${t.titulo} ${t.a_quien} ${t.rut || ""} ${t.monto} ${t.documento || ""} ${t.nota_pago || ""} ${t.nota || ""}`.toLowerCase().replace(/\./g, "").includes(q);
-  const de = (c) => enColumna(c).filter(pasa), ya = de("P1").concat(de("P2")), ap = de("apartado"), au = de("autorizacion"), sin = de("sin");
+  const de = (c) => enColumna(c).filter(pasa), ya = de("P1").concat(de("P2")), au = de("autorizacion"), sin = de("sin");
   const venc = PTARJ.filter((t) => pasa(t) && t.vence && t.vence < hoy && !["autorizacion", "aduana"].includes(columnaDe(t))), recs = de("rec"), prox = recs.filter((t) => !t.vence || t.vence <= enDias(hoy, 35));
-  $("#p-resumen").innerHTML = [["Para pagar ya (P1 + P2)", ya], ["En autorización", au], ["Apartado", ap], ["Sin priorizar", sin], ["Vencidas", venc], ["Recurrentes próximos 35 días", prox]]
+  $("#p-resumen").innerHTML = [["Para pagar ya (P1 + P2)", ya], ["En autorización", au], ["Sin priorizar", sin], ["Vencidas", venc], ["Recurrentes próximos 35 días", prox]]
     .map(([n, l]) => `<span>${n}: <b>${l.length} · ${plata(sumaT(l))}</b></span>`).join("");
   const alto = {}; document.querySelectorAll("#p-kanban .pcol").forEach((x) => { alto[x.dataset.p] = x.scrollTop; });     // cada columna queda donde estaba
   $("#p-kanban").innerHTML = PCOLS.map(([p, nombre, cls, ayuda]) => {
