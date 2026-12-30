@@ -403,6 +403,7 @@
         <button class="b" id="pv-sobran" style="display:none"></button>
       </div>
       <div id="pa-reglas"></div>
+      <div id="co-reglas"></div>
       <div id="as-reglas"></div>
       <div class="resumen" id="pv-resumen"></div>
       <div id="pv-filas"></div>
@@ -848,7 +849,7 @@ $("#pe-recargar").addEventListener("click", cargarPersonal);
 let PANEL = { filas: [], formas: [], edita: false };
 async function cargarProveedores() {
   $("#pv-filas").innerHTML = '<div class="vacio">Cargando…</div>';
-  try { PANEL = await rpc("pag_condiciones"); pintarParametros(); pintarProveedores(); cargarReglasAsientos(); }
+  try { PANEL = await rpc("pag_condiciones"); pintarParametros(); pintarConceptos(); pintarProveedores(); cargarReglasAsientos(); }
   catch (e) { $("#pv-filas").innerHTML = ""; aviso(e.message, "error"); }
 }
 const CLASES = { todas: "Todas sus facturas", afecta: "Facturas afectas", exenta: "Facturas exentas", "con exento": "Afectas con monto exento", "sin exento": "Afectas sin monto exento" };
@@ -936,6 +937,22 @@ $("#pa-reglas").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-param]"); if (!b) return;
   b.disabled = true;
   try { aviso(await rpc("pag_condicion_guardar", { p: { parametro: b.dataset.param, valor: b.parentElement.querySelector("[data-pval]").value.trim() } }), "ok"); await cargarProveedores(); }
+  catch (e) { b.disabled = false; aviso(e.message, "error"); }
+});
+// ---------- conceptos de las rendiciones ----------
+function pintarConceptos() {
+  const l = PANEL.conceptos || [], props = l.filter((c) => c.estado === "propuesta"), ok = l.filter((c) => c.estado !== "propuesta");
+  const cta = (c, k, v, n, t) => `<label class="det" style="display:block;margin:4px 0">${t}: <input data-${k} size="9" inputmode="numeric" aria-label="${t} de ${esc(c.concepto)}" value="${esc(v || "")}" ${PANEL.edita ? "" : "disabled"}> ${esc(n || "")}</label>`;
+  const ficha = (c) => `<div class="rficha"><div class="rlinea ${c.estado === "propuesta" ? "esp" : ""}"><div class="cual">${c.estado === "propuesta" ? "Propuesta: todavía no funciona" : "Funcionando"}</div><div class="dice">${esc(c.concepto)}</div>
+    ${cta(c, "cta", c.cuenta, c.cuenta_nombre, "Cuenta")}${cta(c, "cts", c.cuenta_servicio, c.servicio_nombre ? c.servicio_nombre + (c.centro ? ", centro " + c.centro : "") : "", "Si rinde alguien de servicio")}
+    ${c.respaldo ? `<div class="det">Por qué: ${esc(c.respaldo)}</div>` : ""}${PANEL.edita ? `<div class="bot"><button class="b ${c.estado === "propuesta" ? "verde" : ""}" data-concepto="${c.orden}">${c.estado === "propuesta" ? "Aceptar" : "Guardar"}</button></div>` : ""}</div></div>`;
+  $("#co-reglas").innerHTML = l.length ? `<div class="rgrupo"><h3>Conceptos para rendir gastos <small>${props.length ? props.length + " por decidir" : ""}</small></h3><div class="sub" style="margin:2px 0 6px">La lista que ve quien rinde, y a qué cuenta de Laudus va cada uno.</div>
+    <div class="rfichas">${props.map(ficha).join("")}</div>${ok.length ? `<details class="rgrupo"><summary><h3>Ya decididos <small>${ok.length}</small></h3></summary><div class="rfichas">${ok.map(ficha).join("")}</div></details>` : ""}</div>` : "";
+}
+$("#co-reglas").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-concepto]"); if (!b) return;
+  const f = b.closest(".rficha"); b.disabled = true;
+  try { aviso(await rpc("pag_condicion_guardar", { p: { concepto: b.dataset.concepto, cuenta: f.querySelector("[data-cta]").value.trim(), cuenta_servicio: f.querySelector("[data-cts]").value.trim() } }), "ok"); await cargarProveedores(); }
   catch (e) { b.disabled = false; aviso(e.message, "error"); }
 });
 // ---------- reglas de los asientos que se arman solos ----------
